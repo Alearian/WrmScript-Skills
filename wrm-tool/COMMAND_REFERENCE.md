@@ -69,13 +69,14 @@ Complete syntax for all `.wrm` script commands. Commands are case-insensitive. S
 ```wrm
 CREATE PROJECT <ProjectName>
     CONNECTION <POSTGRES|MYSQL|MSSQL|MARIADB|COSMOSDB> '<connection-string>'
+    SCHEMA <name> [DROP]
     FEATURE SWAGGER
     FEATURE <SOFT|HARD> DELETE
     HTTP <port> HTTPS <port>
     APPID '<app-id>'
     VERSION '<version>'
     FEATURE <feature-name>
-    FEATURE <feature-name>
+    FEATURE <feature-name> [OVERWRITE]
     PATH '<project-path>';
 ```
 
@@ -86,12 +87,30 @@ CREATE PROJECT <ProjectName>
 | `FEATURE SOFT DELETE` | Yes (one) | Mark records as deleted (is_deleted column) |
 | `FEATURE HARD DELETE` | Yes (one) | Permanently delete records |
 | `CONNECTION` | Yes | Database connection string (see [Connection Strings](#connection-strings)) |
+| `SCHEMA <name>` | No | Database schema name (Postgres) |
+| `SCHEMA <name> DROP` | No | Drop and recreate the named schema before building — destroys **everything** in it, including your own tables. Use only for a first-run/reset build, never against a database with real data. Without `DROP`, the schema (and anything already in it) is left alone. |
 | `HTTP <port>` | No | HTTP port for the API service |
 | `HTTPS <port>` | No | HTTPS port for the API service |
 | `APPID '<id>'` | No | Application identifier |
 | `VERSION '<ver>'` | No | Application version string |
 | `FEATURE <name>` | No | Enable a feature (repeatable, see [FEATURES.md](FEATURES.md)) |
+| `FEATURE <name> OVERWRITE` | No | Opt this feature's own tables into being dropped and recreated on this build (see below). Without it, a feature's tables are created only if absent — rebuilding never touches existing rows. |
 | `PATH '<path>'` | No | Override default project output path |
+
+### Feature tables: create-if-absent by default
+
+Every `FEATURE` schema script (roles, permissions, entity config, attachments, messaging, etc.)
+creates its tables with `CREATE TABLE IF NOT EXISTS` — enabling a feature, or rebuilding a project
+that already has it, does **not** touch existing data. To force a specific feature's own tables to
+be dropped and recreated from scratch (e.g. after hand-editing one of its columns), add `OVERWRITE`
+after that feature on `CREATE PROJECT`:
+
+```wrm
+FEATURE ENTITYCONFIG OVERWRITE   -- drops and recreates entity_configs/entity_tags/entity_allowed_tags this build only
+```
+
+This is unrelated to `SCHEMA <name> DROP` above, which drops the *entire* schema (including your
+own, non-feature tables) — `FEATURE ... OVERWRITE` only ever touches that one feature's own tables.
 
 ### Connection Strings
 
@@ -202,8 +221,8 @@ CREATE MODELS [OVERWRITE] [CLEAR] [FORMAT] [PATH '<path>'];
 Generate composite read-only models that join data from multiple tables.
 
 ```wrm
-CREATE MODEL <FLAT|TREE> <ModelName> FROM <TableName> <WITH|HAVING|HAS> <SubTable1>, <SubTable2>, ...;
-CREATE MODEL <FLAT|TREE> <ModelName> FROM <TableName> <WITH|HAVING|HAS> ALL;
+CREATE MODEL <FLAT|TREE> <ModelName> FROM <TableName> <WHERE|WITH|EXPANDING|HAVING> <SubTable1>, <SubTable2>, ...;
+CREATE MODEL <FLAT|TREE> <ModelName> FROM <TableName> <WHERE|WITH|EXPANDING|HAVING> ALL;
 ```
 
 | Keyword | Meaning |
@@ -211,23 +230,54 @@ CREATE MODEL <FLAT|TREE> <ModelName> FROM <TableName> <WITH|HAVING|HAS> ALL;
 | `FLAT` | Denormalised single-row model joining columns from related tables |
 | `TREE` | Hierarchical model with nested sub-objects (uses Dapper multi-mapping) |
 | `FROM` | The primary/source table |
-| `WITH` | Child refers to parent: subtable's FK points to the primary table's PK. Only matching records included. |
-| `HAVING` / `HAS` | Parent expands to children: primary table's PK appears in the subtable. All parent records included (LEFT JOIN). |
 | `ALL` | Automatically include every table that references the primary key |
+
+### Choosing the join keyword
+
+**FLAT — use `WHERE` or `WITH` only.** FK direction is detected automatically (forward: parent holds the reference; reverse: child holds the parent's ID), so the keyword controls only which rows are returned:
+
+| Keyword | JOIN | Rows returned |
+|---------|------|---------------|
+| `WHERE` | INNER | only parents with a match |
+| `WITH` | LEFT OUTER | all parents; child columns `null` where unmatched |
+
+**TREE — the keyword must match the FK direction.** This is the most common source of errors:
+
+| FK lives on | Keyword | JOIN | Output shape |
+|---|---|---|---|
+| the **child** (`bookings.camp_id → camps`) | `WHERE` | INNER | `List<ChildDto>`; only parents with ≥1 child |
+| the **child** | `WITH` | LEFT OUTER | `List<ChildDto>`; all parents, empty list if none |
+| the **parent** (`users.organisation_id → organisations`) | `EXPANDING` | LEFT OUTER | FK replaced by nested object; `null` if unmatched |
+| the **parent** | `HAVING` | INNER | FK replaced by nested object; always non-null |
+
+> ⚠️ `EXPANDING` and `HAVING` read the opposite way round to what the names suggest: `EXPANDING` is the permissive one (LEFT OUTER, nullable ref), `HAVING` is the filtered one (INNER).
+
+If you use a child-side keyword on a TREE model whose FK is held by the parent, the build fails with `child table 'X' does not have FK column '<parent>_id'` — that message means the FK runs the other way, so switch to `EXPANDING`.
+
+### Table naming
+
+Sub-table names may be written either as the database table name (`user_roles`) or as the PascalCase model name (`UserRoles`); both resolve. Multi-word tables in PascalCase were rejected before v3.9.2.
 
 Examples:
 ```wrm
--- Flat: join camp data with its bookings (camp_id in bookings table)
-CREATE MODEL FLAT Registrations FROM camps HAVING bookings;
+-- Tree: camp with its nested bookings (bookings.camp_id -> camps, child holds the FK)
+CREATE MODEL TREE Registrations FROM camps WITH bookings;
 
--- Flat: join user with their organisation (organisation_id in users table)
+-- Flat: only camps that actually have bookings (INNER)
+CREATE MODEL FLAT BookedCamps FROM camps WHERE bookings;
+
+-- Flat: user joined with their organisation (users.organisation_id -> organisations);
+-- FLAT auto-detects the direction, so WITH is correct here too
 CREATE MODEL FLAT UserDetail FROM users WITH organisations;
 
--- Tree: star system with nested stars and planets
-CREATE MODEL TREE StarSystemTree FROM star_systems HAVING stars, planets;
+-- Tree: star system with nested stars and planets (stars.star_system_id -> star_systems, child holds FK)
+CREATE MODEL TREE StarSystemTree FROM star_systems WITH stars, planets;
+
+-- Tree: submission with its user expanded to a nested object (submissions.user_id -> users, parent holds FK)
+CREATE MODEL TREE SubmissionDetail FROM submissions EXPANDING users;
 
 -- Flat: include all related tables automatically
-CREATE MODEL FLAT StarSystemFull FROM star_systems HAVING ALL;
+CREATE MODEL FLAT StarSystemFull FROM star_systems WITH ALL;
 ```
 
 **Must appear after `CREATE MODELS`** since table metadata must be loaded first.
