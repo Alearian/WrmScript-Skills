@@ -506,37 +506,35 @@ CREATE TESTDATA IFEMPTY TESTCASES 10;   -- Only if tables are empty
 
 ---
 
-## CREATE COMPONENTS
+## CREATE WEBSITE
 
-Generate frontend web components for all tables.
+Scaffolds the whole-app web project only — package.json, index.html, App shell, routing, etc. —
+with **no per-entity components** and no database read required. `wrm init <ProjectName> react`
+runs this under the hood, so a freshly-initialised project has a working (empty) web app straight
+away, before `CREATE MODELS`/`CREATE API` have even run.
 
 ```wrm
-CREATE COMPONENTS <REACT|COREUI|VUE|ANGULAR|USER|TAILCOMPLETE> [VERSION '<ver>'] [TEMPLATES '<path>'] [PATH '<path>'] [OVERWRITE] [CLEAR] [CASE <convention>];
+CREATE WEBSITE <REACT|COREUI|TAILCOMPLETE> [VERSION '<ver>'] [TEMPLATES '<path>'] [PATH '<path>'] [OVERWRITE] [CLEAR];
 ```
 
 | Option | Description |
 |--------|-------------|
-| `REACT` | Generate React components |
-| `COREUI` | Generate CoreUI (Bootstrap admin) components |
-| `VUE` | Generate Vue.js components |
-| `ANGULAR` | Generate Angular components |
-| `USER` | Use custom user-provided templates |
-| `TAILCOMPLETE` | Generate the **TailComplete** feature-complete React/Tailwind admin site from the external NPM package `@furniss/wrm-tailcomplete` (see below) |
+| `REACT` | Scaffold the React app shell (JSX by default; `REACTJS`/`REACTTSX` for JS/TypeScript) |
+| `COREUI` | Scaffold the CoreUI (Bootstrap admin) app shell |
+| `TAILCOMPLETE` | Fetch/scaffold the **TailComplete** feature-complete React/Tailwind admin site from the external NPM package `@furniss/wrm-tailcomplete` (see below) — TailComplete has no per-entity components, so it is *only* ever used here, never under `CREATE COMPONENTS` |
 | `VERSION '<ver>'` | Pin the NPM template package version (TailComplete). Omit for `latest` |
 | `TEMPLATES '<path>'` | Path to custom template directory. For `TAILCOMPLETE`, use a **local checkout** of the package instead of downloading from npm |
-| `PATH '<path>'` | Target output path for components |
-| `OVERWRITE` | Replace existing component files |
-| `CLEAR` | Remove old components before generating |
-| `CASE <conv>` | Naming convention: `CAMEL`, `PASCAL`, `KEBAB`, `SNAKE`, `LOWER` |
+| `PATH '<path>'` | Target output path for the web project |
+| `OVERWRITE` | Replace existing scaffold files |
+| `CLEAR` | Remove old scaffold before generating |
 
 Examples:
 ```wrm
-CREATE COMPONENTS REACT;
-CREATE COMPONENTS COREUI OVERWRITE;
-CREATE COMPONENTS USER TEMPLATES "MyReact/UXTemplates" PATH "MyReact" OVERWRITE;
-CREATE COMPONENTS TAILCOMPLETE PATH "MyAppWeb";                     -- downloads @furniss/wrm-tailcomplete@latest
-CREATE COMPONENTS TAILCOMPLETE VERSION '1.2.0' PATH "MyAppWeb";     -- pins a version
-CREATE COMPONENTS TAILCOMPLETE TEMPLATES "C:/src/WebTemplates/TailComplete" PATH "MyAppWeb";  -- local checkout, no npm
+CREATE WEBSITE REACT;
+CREATE WEBSITE COREUI OVERWRITE;
+CREATE WEBSITE TAILCOMPLETE PATH "MyAppWeb";                     -- downloads @furniss/wrm-tailcomplete@latest
+CREATE WEBSITE TAILCOMPLETE VERSION '1.2.0' PATH "MyAppWeb";     -- pins a version
+CREATE WEBSITE TAILCOMPLETE TEMPLATES "C:/src/WebTemplates/TailComplete" PATH "MyAppWeb";  -- local checkout, no npm
 ```
 
 ### TailComplete web templates
@@ -554,6 +552,45 @@ WRM resolves the template in this order: a local checkout given via `TEMPLATES '
 local cache, then a download of `@furniss/wrm-tailcomplete` (`npm pack`) into
 `%LOCALAPPDATA%\wrm\web-templates\`. The raw package also runs standalone (`npm install && npm
 run build`) as the "all features on" app — the `//WRM_IF` markers are ordinary TS comments.
+
+---
+
+## CREATE COMPONENTS
+
+Generate per-entity frontend web components for all tables — requires the database schema to have
+been read (`CREATE MODELS` or earlier), unlike `CREATE WEBSITE`.
+
+```wrm
+CREATE COMPONENTS <REACT|COREUI|VUE|ANGULAR|USER> [PATH '<path>'] [OVERWRITE] [CLEAR] [CASE <convention>];
+```
+
+| Option | Description |
+|--------|-------------|
+| `REACT` | Generate React components |
+| `COREUI` | Generate CoreUI (Bootstrap admin) components |
+| `VUE` | Generate Vue.js components |
+| `ANGULAR` | Generate Angular components |
+| `USER` | Use custom user-provided templates |
+| `PATH '<path>'` | Target output path for components |
+| `OVERWRITE` | Replace existing component files |
+| `CLEAR` | Remove old components before generating |
+| `CASE <conv>` | Naming convention: `CAMEL`, `PASCAL`, `KEBAB`, `SNAKE`, `LOWER` |
+
+`CREATE COMPONENTS TAILCOMPLETE` is a **script error** — TailComplete has no per-entity
+components. Use `CREATE WEBSITE TAILCOMPLETE` instead (see above).
+
+The component framework is determined by the project's initialisation (`wrm init MyProject
+react`), or by an earlier `CREATE WEBSITE` in the same script. If a script calls `CREATE
+COMPONENTS` with no prior `CREATE WEBSITE`, the web host folder is scaffolded automatically on
+first use (with a warning suggesting the explicit two-step form) — existing scripts keep working
+unchanged.
+
+Examples:
+```wrm
+CREATE COMPONENTS REACT;
+CREATE COMPONENTS COREUI OVERWRITE;
+CREATE COMPONENTS USER TEMPLATES "MyReact/UXTemplates" PATH "MyReact" OVERWRITE;
+```
 
 ---
 
@@ -657,7 +694,8 @@ Commands must appear in this order:
 7. `CREATE API` (after CREATE MODELS)
 8. `CREATE MCP` (after CREATE MODELS, typically after CREATE API)
 9. `CREATE RPC` (after CREATE MODELS, typically after CREATE API)
-10. `CREATE COMPONENTS` (after CREATE API or with STAGE)
-11. `CREATE AZURE` (after CREATE MODELS)
+10. `CREATE WEBSITE` (anytime — no database read required; also runs automatically as part of `wrm init <name> react`)
+11. `CREATE COMPONENTS` (after CREATE API or with STAGE)
+12. `CREATE AZURE` (after CREATE MODELS)
 
 Or use `STAGE` to skip to a specific point.
