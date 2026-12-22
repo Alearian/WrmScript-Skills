@@ -15,7 +15,7 @@ Present recommendations and confirm before generating SQL.
 | Users, login, accounts | `FEATURE USERS` |
 | Roles, permissions | `FEATURE AUTH` (includes USERS, BASE; does NOT include ORGANISATIONS) |
 | Multiple tenants/orgs | `FEATURE ORGANISATIONS` |
-| File uploads, attachments | `FEATURE FILEHANDLING` |
+| File uploads, attachments | `FEATURE FILEHANDLING` (includes AUTH, USERS, BASE; NOT ORGANISATIONS — add it for org-scoped files) |
 | Metadata, tags | `FEATURE ENTITYCONFIG` |
 | Dynamic forms | `FEATURE FORMS` |
 | Subscriptions, billing | `FEATURE SUBSCRIPTIONS` |

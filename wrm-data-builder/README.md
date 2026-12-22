@@ -12,7 +12,7 @@ Supports **Claude Code**, **Cursor**, **GitHub Copilot**, **Windsurf**, and any 
 
 When active, your AI will:
 
-- **Assess your requirements** and recommend the right WRM features (AUTH, ORGANISATIONS, USERS, FILEHANDLING, FORMS, SUBSCRIPTIONS, etc.)
+- **Assess your requirements** and recommend the right WRM features (AUTH, ORGANISATIONS, USERS, FILEHANDLING, MESSAGING, SUBSCRIBERS, INTEGRATIONS, etc.)
 - **Detect schema conflicts** — if you define a column that WRM's feature system already provides (e.g. `created_at` from BASE), it asks you how to resolve it rather than silently overwriting
 - **Classify every table** automatically — applying `ENUM` for small reference tables, `PAGED` for high-volume data, `EVENT` for audit logs, `ATTACHMENTS` where files are needed, etc.
 - **Annotate columns** — adds `##` FindBy comments on FK and lookup columns, `NAME` on display fields, `HIDE` on sensitive fields

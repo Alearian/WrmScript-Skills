@@ -83,8 +83,16 @@ Apply the rules below automatically. Tell the user which classifications were ap
 | Should not be exposed in the generated API | `COMMENT ON TABLE ... IS 'HIDE'` |
 | Entity that can have files/documents attached | `COMMENT ON TABLE ... IS 'ATTACHMENTS'` |
 | Explicitly should never have attachments | `COMMENT ON TABLE ... IS 'NOATTACHMENTS'` |
+| Current state the user may be asked to account for later — contracts, prices, consents, anything where "what did it say last March?" is a fair question | `COMMENT ON TABLE ... IS 'HISTORY'` |
 
 A table can have multiple keywords: `COMMENT ON TABLE orders IS 'PAGED, ATTACHMENTS';`
+
+`EVENT` and `HISTORY` are not alternatives and are easy to confuse. `EVENT` is for a table that
+*is* a log — rows are appended, never changed. `HISTORY` is for a table that holds current state
+you keep editing, where WRM adds a second shadow table behind it and archives each version as it
+is superseded. If the user describes rows they will update, and also wants the old values kept,
+that is `HISTORY`, not `EVENT`. See [WRM_ANNOTATIONS.md](WRM_ANNOTATIONS.md) for what it creates
+and for the archive-volume caveat.
 
 ENUM tables do **not** get `LIKE base.tracking` — they are static reference data.
 

@@ -19,7 +19,7 @@ You are an expert in designing PostgreSQL schemas fully compatible with WormScri
 - Users/login/accounts → `FEATURE USERS`
 - Roles/permissions/auth → `FEATURE AUTH` (includes USERS, BASE; does NOT include ORGANISATIONS)
 - Multiple tenants/orgs → `FEATURE ORGANISATIONS`
-- File uploads → `FEATURE FILEHANDLING`
+- File uploads → `FEATURE FILEHANDLING` (includes AUTH, USERS, BASE; does NOT include ORGANISATIONS — add it for org-scoped files)
 - Metadata/tags → `FEATURE ENTITYCONFIG`
 - Dynamic forms → `FEATURE FORMS`
 - Subscription tiers → `FEATURE SUBSCRIPTIONS`

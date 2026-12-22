@@ -161,7 +161,7 @@ wrm build                             # DATABASE RUN inside the script populates
 After build completes tell the user:
 - What was generated (models, controllers, components)
 - How to run the API: `wrm run` (from the project root)
-- Swagger URL: `https://localhost:<HTTPS_PORT>/swagger`
+- Swagger URL: `http://localhost:<HTTP_PORT>/swagger/` (the web app's API Docs item opens the same address)
 - Any next steps (run database migrations, configure secrets, etc.)
 
 ---
@@ -198,6 +198,18 @@ Errors clearly when the requested `publish-<target>.ps1` is not found in the pro
 
 ---
 
+### Step 9: Check the Deployed Project (do this every time)
+
+Before telling the user a new or rebuilt project works, open it and check these. Each one has been wrong before.
+
+1. **Api Docs menu item.** In the web app, open the sidebar's API Docs link. It must open Swagger on the **API's own port** (`http://localhost:<HTTP_PORT>/swagger/`, the `HTTP` port from `CREATE PROJECT`), not the web server's port. The link is built into the web bundle by TailComplete's `vite.config.ts` from that port; a production build with no port refuses to build rather than guessing. To point it somewhere else, set `VITE_SWAGGER_URL` in the build environment. `publish-docker.ps1` prints `API Docs: … (Swagger answered)` when it is right.
+2. **File uploads** (FILEHANDLING). Upload a profile picture and an attachment. Uploads go through `Documents:VirusScanner`: empty means the Windows Defender command line on Windows and **no scan** on Linux (Docker); set `CLAMAV`/`COMMAND` with `VirusExe`/`VirusArgs` for a real scanner, or `NONE`. Files live under `/app/data` in the container, on the `<project>-api-data` volume.
+3. **Every generated page is in the sidebar** under "Data tables", and a table added after the first build is visible to Admin (its permissions are granted to the seeded roles on the next build).
+
+Existing projects built before a worm fix keep their old copies of worm's feature files (Security, Entities, Config…) unless the build uses `CREATE API SERVICE OVERWRITE`. OVERWRITE keeps the secrets already in the `.env.*` files.
+
+---
+
 ## Feature Selection Guide
 
 See [FEATURES.md](FEATURES.md) for full details on what each feature creates.
@@ -208,25 +220,36 @@ See [FEATURES.md](FEATURES.md) for full details on what each feature creates.
 | Multiple organisations / tenants | `FEATURE ORGANISATIONS` (auto-includes BASE + AUTH + USERS) |
 | User accounts, profiles, groups | `FEATURE USERS` (auto-includes BASE) |
 | Login, JWT auth, roles, permissions | `FEATURE AUTH` (auto-includes BASE + USERS; does NOT include ORGANISATIONS) |
-| File uploads, document attachments | `FEATURE FILEHANDLING` (auto-includes BASE, ORGANISATIONS, USERS) |
+| File uploads, document attachments | `FEATURE FILEHANDLING` (auto-includes BASE, USERS, AUTH — add `FEATURE ORGANISATIONS` too for multi-tenant attachments) |
 | Key-value metadata on entities | `FEATURE ENTITYCONFIG` (auto-includes BASE) |
 | GraphQL API layer | `FEATURE GRAPHQL` |
 | Sign in with LinkedIn (OIDC) | `FEATURE LINKEDIN` (auto-includes AUTH → BASE + USERS) |
 | In-app AI chatbot widget | `FEATURE CHATBOT` (standalone; server-side proxy to an MCP/AI service) |
-| Redis caching | `REDIS '<conn>'` CREATE PROJECT subcommand (auto-enables `FEATURE REDIS`) |
+| Redis caching | `FEATURE REDIS '<conn>'` (the connection string is optional; the legacy `REDIS '<conn>'` subcommand was removed) |
 | RPC-JSON command execution | `FEATURE RPC` |
 | AI / Model Context Protocol integration | `CREATE MCP SERVICE;` (top-level command — **not** a `FEATURE`) |
+| RabbitMQ publishing | `FEATURE RABBITMQ '<conn>'` (per-table `PUBLISH=RABBITMQ` picks which entities publish) |
+| Direct messages, conversations, notifications | `FEATURE MESSAGING` (auto-includes BASE + USERS + AUTH) |
+| External-system connections / entity mappings | `FEATURE INTEGRATIONS` (auto-includes BASE) |
+| Hand-written endpoints on every entity | `FEATURE ADDITIONAL` (or the `ADDCONTROLLER` annotation for one table) |
 | Azure deployment | `CREATE AZURE CONTAINER ... ;` / `CREATE AZURE FUNCTIONS ... ;` (top-level commands — **not** features) |
+| AWS deployment | `CREATE AWS CONTAINER ... ;` (top-level command — **not** a feature) |
 
 **Dependency graph (FEATURE auto-inclusions):**
 ```
-AUTH ──────► USERS ──────► BASE
-         ├─► ORGANISATIONS ─► BASE
-FILEHANDLING ─► ORGANISATIONS ─► BASE
-            ├─► USERS ──────► BASE
+AUTH ──────► USERS ──────► BASE          (AUTH does NOT pull in ORGANISATIONS)
+ORGANISATIONS ─► AUTH ─► USERS ─► BASE   (the reverse IS true — ORGANISATIONS forces the auth stack)
+FILEHANDLING ─► AUTH ─► USERS ─► BASE    (ORGANISATIONS NOT included — add it for multi-tenant attachments)
 ENTITYCONFIG ─► BASE
+INTEGRATIONS ─► BASE
+USERS ────────► BASE
+MESSAGING ────► AUTH ─► USERS ─► BASE
+SUBSCRIBERS ──► AUTH ─► USERS ─► BASE
+MULTIAPP ─────► AUTH ─► USERS ─► BASE
+SOFT DELETE ──► BASE
 LINKEDIN ─► AUTH ─► USERS ─► BASE
 CHATBOT  (standalone — no auto-inclusions)
+GRAPHQL / ADDITIONAL / RPC / REDIS / RABBITMQ / HARD DELETE / SWAGGER  (standalone)
 ```
 
 **Quick rules:**

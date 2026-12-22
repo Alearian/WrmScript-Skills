@@ -22,7 +22,7 @@ Recommend features based on signals in the user's input. Present your recommenda
 | Users, login, accounts, passwords | USERS (→ BASE) |
 | Roles, permissions, access control | AUTH (→ USERS, BASE; does NOT include ORGANISATIONS) |
 | Multiple clients, tenants, organisations | ORGANISATIONS (→ BASE + AUTH + USERS) |
-| File upload, attachments, documents | FILEHANDLING (→ ORGANISATIONS, USERS, BASE) |
+| File upload, attachments, documents | FILEHANDLING (→ AUTH, USERS, BASE; add ORGANISATIONS separately for org-scoped files) |
 | Metadata, tags, key-value config | ENTITYCONFIG (→ BASE) |
 | Dynamic forms, configurable fields | FORMS |
 | Subscription tiers, billing plans | SUBSCRIPTIONS |

@@ -22,8 +22,9 @@ Multiple keywords are comma-separated. A human-readable description can follow t
 | `TREE` | Generates hierarchical tree model. Entity has a self-referencing parent FK. Generated API includes recursive tree queries. |
 | `FLAT` | Generates a flat/denormalised read model joining multiple tables. Read-only. |
 | `USESERVICE` | Forces generation of a service layer class even if the table wouldn't normally get one. |
-| `ASQUERY` | Repository uses raw SQL queries instead of ORM-style Dapper mapping. Auto-applied to tables with geometry columns. |
-| `NOTESTCASES` | Skips test case and test data generation for this table. |
+| `ASQUERY` | Repository uses raw SQL queries instead of ORM-style Dapper mapping. Auto-applied to tables with a geometry column or a `jsonb` column (Dapper.Contrib's Insert()/Update() silently drops jsonb columns otherwise) — no need to add it by hand for those. |
+| `NOTESTCASES` | Skips test data generation for this table. ⚠️ **Not a parsed keyword.** `CommentParser` does not recognise it, so it falls through into the table's `Description`; `TestDataWriter` matches it with a raw `Comment.Contains("NOTESTCASES")` substring test. It therefore works, but it also matches a description that merely mentions the word, and it shows up in generated descriptions. Avoid it in new schemas until it is promoted to a real keyword. |
+| `HISTORY` | Keep every version of every row. WRM creates a shadow table `<table>_history` plus triggers that archive the outgoing row on update and on delete, and generates `GET api/<entity>/{id}/history`. See below. |
 | `SORT <col> [ASC\|DESC]` | Sets the default sort order for `GetAll` / `GetAllAsync` queries on this table. `<col>` is the snake_case column name. Direction defaults to `ASC` if omitted. Example: `SORT last_name ASC`. |
 
 ### Examples
@@ -31,12 +32,80 @@ Multiple keywords are comma-separated. A human-readable description can follow t
 ```sql
 COMMENT ON TABLE order_statuses IS 'ENUM';
 COMMENT ON TABLE orders IS 'PAGED, ATTACHMENTS';
-COMMENT ON TABLE audit_events IS 'EVENT, READONLY, NOATTACHMENTS, NOTESTCASES';
+COMMENT ON TABLE audit_events IS 'EVENT, READONLY, NOATTACHMENTS';
 COMMENT ON TABLE system_configs IS 'READONLY, HIDE';
 COMMENT ON TABLE products IS 'PAGED, Catalogue of sellable products';
 COMMENT ON TABLE employees IS 'SORT last_name ASC';
 COMMENT ON TABLE news_articles IS 'SORT published_at DESC';
 ```
+
+---
+
+## `HISTORY` — keeping every version
+
+Add `HISTORY` to a table whose past matters — a contract, a price, a consent record, anything you
+may be asked to account for later:
+
+```sql
+CREATE TABLE contracts (
+    contract_id     INTEGER PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+    LIKE base.tracking INCLUDING DEFAULTS INCLUDING CONSTRAINTS,
+    contract_ref    VARCHAR(50)  NOT NULL UNIQUE,
+    contract_title  VARCHAR(255) NOT NULL,
+    contract_value  DECIMAL(12,2) NOT NULL DEFAULT 0
+);
+COMMENT ON TABLE contracts IS 'HISTORY';
+```
+
+WRM then creates `contracts_history` — the same columns, plus its own key
+`contract_history_id`, a `history_recorded_at` timestamp and a `history_operation` flag (`'U'`
+superseded, `'D'` became deleted) — and two database triggers that copy the outgoing row into it
+whenever a row is updated or deleted.
+
+**What you get.** `GET api/contracts/{id}/history` returns the current record followed by every
+superseded version, newest first, as ordinary `ContractDto`s. Nothing else changes: no new DTO to
+learn, and no model, repository or controller is generated for the shadow table at all.
+
+**Only superseded versions are archived.** A record nobody has touched has no history rows — the
+full story is the current row plus its history. A no-op update archives nothing.
+
+**It does not change how deletes work.** Under `FEATURE SOFT DELETE` a delete still marks
+`is_deleted` on the main table, and `GetDeleted`, `includeDeleted` and `restore` behave exactly as
+they do on any other table — a restore simply archives the deleted version on its way out. Under
+`FEATURE HARD DELETE` the row leaves the main table and its last version is in the shadow. You do
+not choose between `HISTORY` and a delete strategy: they are independent.
+
+**It is safe alongside a `UNIQUE` business key.** Re-inserting the business key of a soft-deleted
+row reuses that row (WRM's restore-on-insert) — and because the trigger archives the dead version
+first, nothing is lost by the reuse.
+
+**Combining it with `PAGED` or `CACHED`.** Both are worth knowing before you annotate:
+
+| Also annotated | Effect on the history endpoint |
+|---|---|
+| `PAGED` | It pages too, taking the same `skip` / `take` as the table's other list endpoints. One window covers the current row and its earlier versions as a single sequence, so page one starts at the current version. Worth having on any table whose history will grow. |
+| `CACHED` | History is served **uncached**, deliberately — the cache holds current rows by id and cannot hold a list of versions for one id. The table's ordinary reads are still cached. |
+| `PAGED, CACHED` | Nothing is cached at all. `PAGED` suppresses `CACHED` across the whole table, history or not, and the build now warns when it does. |
+
+**What the endpoint enforces.** The same checks as `GET api/<entity>/{id}`: an unknown id is a 404,
+and in a project with `FEATURE ORGANISATIONS` a record outside the caller's organisation is a 403.
+Ownership is read from the live row. One consequence under `FEATURE HARD DELETE`: once the row is
+physically gone, its archive is no longer reachable through the API, though it remains in the
+shadow table.
+
+### What to know before you use it
+
+| | |
+|---|---|
+| Write it as | `HISTORY`, bare. No parameters, no second keyword. |
+| Needs | A single-column primary key. Ignored with a warning on `READONLY` and `ENUM` tables, which never change. |
+| Volume | Every modification writes a row, so a hot table's shadow outgrows it. WRM generates no retention or archiving policy — plan one yourself for high-churn tables. |
+| `TRUNCATE` | Bypasses row triggers, so truncating the table archives nothing. |
+| Adding a column later | Fine — each build reconciles the shadow's columns with the parent's. |
+| An existing `<table>_history` | If you already have a table of that name that WRM did not create, the build fails rather than altering it. Rename yours first. |
+
+The triggers are installed by `CREATE MODELS`, so a script that only runs
+`CREATE API CONTROLLERS` will not create them.
 
 ---
 

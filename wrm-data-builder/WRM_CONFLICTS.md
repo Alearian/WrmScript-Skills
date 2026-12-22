@@ -47,7 +47,7 @@ Active when: user table includes `LIKE base.gps`.
 
 ## Columns injected by ORGANISATIONS feature (10-organisations.psql)
 
-Active when: `FEATURE ORGANISATIONS` (or any feature that depends on it: AUTH, FILEHANDLING).
+Active when: `FEATURE ORGANISATIONS` only — you must declare it explicitly. No other feature auto-includes it (AUTH does not, and FILEHANDLING no longer does as of 2026-07-22). Note the reverse: ORGANISATIONS pulls in AUTH + USERS + BASE.
 
 Reserved table names (do not create user tables with these names):
 - `organisation_types`
@@ -118,7 +118,7 @@ Reserved table names:
 
 ## Columns injected by FILEHANDLING feature (50-entityattachments.psql)
 
-Active when: `FEATURE FILEHANDLING`.
+Active when: `FEATURE FILEHANDLING` (which also brings in USERS, AUTH and BASE — but **not** ORGANISATIONS; add that separately if you want organisation-scoped attachments).
 
 Reserved table names:
 - `retention_policies`

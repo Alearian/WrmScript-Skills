@@ -369,9 +369,9 @@ See [Features.md](Docs/Features.md) for full list and descriptions.
 **Feature Dependencies:**
 
 Features automatically enable their dependencies. For example:
-- `ORGANISATIONS` requires `BASE`
-- `AUTH` requires `BASE` and `USERS`
-- `FILEHANDLING` requires `BASE`
+- `ORGANISATIONS` requires `BASE`, `AUTH` and `USERS`
+- `AUTH` requires `BASE` and `USERS` (it does *not* pull in `ORGANISATIONS`)
+- `FILEHANDLING` requires `BASE`, `USERS` and `AUTH` — add `ORGANISATIONS` separately for organisation-scoped attachments
 
 ---
 
@@ -771,17 +771,29 @@ WormScript can generate composite models that join data from multiple tables. Th
 
 ### Flat Models
 
-Flat models join columns from related tables into a single denormalized model. Use `HAVING` when the primary table's ID appears in the subtable (parent expands on children), or `WITH` when the subtable's ID appears in the primary table (child refers to parent).
+Flat models join columns from related tables into a single denormalized model.
+
+**FLAT takes `WHERE` or `WITH`, and the choice is only about which rows come back** — FK direction is detected automatically, so the same keyword works whether the parent holds the reference (`users.organisation_id`) or the child holds the parent's ID (`stars.star_system_id`):
+
+| Keyword | JOIN | Rows returned |
+|---------|------|---------------|
+| `WHERE` | INNER | only parents with a match |
+| `WITH` | LEFT OUTER | all parents; child columns `null` where unmatched |
+
+`EXPANDING` and `HAVING` are **TREE-only**.
 
 ```wrm
--- Parent-to-child: star_system_id appears in stars and planets
-CREATE MODEL FLAT StarSystemDetail FROM star_systems HAVING stars, planets;
+-- Child holds the FK: star_system_id appears in stars and planets
+CREATE MODEL FLAT StarSystemDetail FROM star_systems WITH stars, planets;
 
--- Child-to-parent: organisation_id appears in the users table
+-- Parent holds the FK: organisation_id appears in the users table - same keyword, direction auto-detected
 CREATE MODEL FLAT UserDetail FROM users WITH organisations;
 
+-- Only star systems that actually have stars (INNER JOIN)
+CREATE MODEL FLAT PopulatedSystems FROM star_systems WHERE stars;
+
 -- Use ALL to include every table that references the primary key
-CREATE MODEL FLAT StarSystemFull FROM star_systems HAVING ALL;
+CREATE MODEL FLAT StarSystemFull FROM star_systems WITH ALL;
 ```
 
 ### Tree Models

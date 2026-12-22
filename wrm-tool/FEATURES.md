@@ -108,9 +108,16 @@ JWT-based authentication with role-based access control (RBAC).
 
 ### FILEHANDLING
 **Keyword:** `FEATURE FILEHANDLING`
-**Requires:** BASE, ORGANISATIONS, USERS
+**Requires:** BASE, USERS, AUTH
 
 File uploads, document attachments, folders, retention and availability policies.
+
+**Multi-tenancy is optional.** FILEHANDLING does *not* auto-include ORGANISATIONS — add
+`FEATURE ORGANISATIONS` alongside it if you want organisation-scoped attachments. With it,
+attachments/folders are scoped and filtered by `organisation_id`, folder names are unique per
+organisation, each organisation is bootstrapped with its own root folder, and the service and
+controller methods take an `organisationId` argument. Without it you get a single-tenant file
+store: one root folder, folder names unique per parent, and no `organisationId` parameters.
 
 **Tables created:**
 | Table | Description |
@@ -173,7 +180,7 @@ CREATE MCP SERVICE;        -- generate the MCP service project
 CREATE MCP CONTROLLERS;    -- generate MCP controllers only
 ```
 
-Internally, while emitting MCP files, `ProjectBuilder.PushFeature("MCP")` sets a transient flag so templates can check `//WRM_IF HasFeature("MCP")`. The user never writes `FEATURE MCP` — and doing so raises *"Unknown feature MCP"*.
+Internally, WRM adds an `MCP` flag (and an `MCP_HTTP` or `MCP_STDIO` transport flag) to the feature set only while the MCP project is being emitted, and removes them again afterwards, so templates can check `//WRM_IF HasFeature("MCP")`. The user never writes `FEATURE MCP` — and doing so raises *"Unknown feature MCP"*.
 
 See the [`COMMAND_REFERENCE.md` § CREATE MCP](COMMAND_REFERENCE.md) section for full syntax.
 
@@ -212,7 +219,7 @@ Generates event-subscriber scaffolding (templates in `Worm/Templates/Features/Su
 
 ### MESSAGING
 **Keyword:** `FEATURE MESSAGING`
-**Requires:** BASE, USERS (auto-included)
+**Requires:** BASE, USERS, AUTH (auto-included)
 
 Adds backend support for three independent messaging subdomains, all under the `wrm_messaging` schema:
 
@@ -345,7 +352,16 @@ CREATE PROJECT MyApp
 **Keyword:** `FEATURE ADDITIONAL`
 **Requires:** None
 
-Additional controller scaffolding hooks. Internal-extension flag.
+Turns on the project-wide default for **additional controllers** — every entity gets a second, partial controller file `<Entity>Additional.cs` next to its generated CRUD controller, for endpoints WRM does not generate (custom queries, bulk operations, workflow actions).
+
+The project-wide default is OR'd with the per-table `ADDCONTROLLER` annotation:
+
+| You want | Use |
+| --- | --- |
+| An additional controller for **every** table | `FEATURE ADDITIONAL` |
+| An additional controller for **one** table | `COMMENT ON TABLE orders IS 'ADDCONTROLLER';` |
+
+**Rebuild-safe.** Once `<Entity>Additional.cs` exists, WRM never overwrites it — not even in `OVERWRITE` mode; it logs a warning and skips. This is the intended place for hand-written endpoints.
 
 ---
 
@@ -415,12 +431,11 @@ FEATURE ORGANISATIONS
         └─► FEATURE USERS
               └─► FEATURE BASE
 
-FEATURE FILEHANDLING
+FEATURE FILEHANDLING          (ORGANISATIONS is NOT auto-included — add it for multi-tenant attachments)
+  └─► FEATURE AUTH
+  │     └─► FEATURE USERS ─► BASE
   └─► FEATURE USERS
-  │     └─► FEATURE BASE
-  └─► FEATURE ORGANISATIONS
         └─► FEATURE BASE
-        └─► FEATURE AUTH
               └─► FEATURE USERS ─► BASE
 
 FEATURE ENTITYCONFIG
@@ -443,8 +458,8 @@ FEATURE GRAPHQL     (no dependencies)
 FEATURE RPC         (no dependencies — but use CREATE RPC SERVICE to generate the RPC project)
 FEATURE ADDITIONAL  (no dependencies)
 FEATURE MESSAGING
-  └─► FEATURE USERS
-        └─► FEATURE BASE
+  └─► FEATURE AUTH
+        └─► FEATURE USERS ─► BASE
 FEATURE INTEGRATIONS
   └─► FEATURE BASE
 FEATURE LINKEDIN
@@ -457,7 +472,7 @@ FEATURE RABBITMQ ['<conn>']  (no dependencies — optional quoted connection str
 
 > **Key distinction:** AUTH does NOT auto-include ORGANISATIONS. It is ORGANISATIONS that auto-includes AUTH (and therefore BASE + USERS). Writing `FEATURE AUTH` alone gives you auth without multi-tenancy; writing `FEATURE ORGANISATIONS` forces in the full auth stack.
 
-> **Not features (do not use `FEATURE …`):** `MCP` is enabled by `CREATE MCP SERVICE` / `CREATE MCP CONTROLLERS` (top-level CREATE commands). Azure deployment is `CREATE AZURE CONTAINER` / `CREATE AZURE FUNCTIONS`. See [COMMAND_REFERENCE.md](COMMAND_REFERENCE.md).
+> **Not features (do not use `FEATURE …`):** `MCP` is enabled by `CREATE MCP SERVICE` / `CREATE MCP CONTROLLERS` (top-level CREATE commands). Azure deployment is `CREATE AZURE CONTAINER` / `CREATE AZURE FUNCTIONS`, and AWS deployment is `CREATE AWS CONTAINER`. See [COMMAND_REFERENCE.md](COMMAND_REFERENCE.md).
 
 ---
 

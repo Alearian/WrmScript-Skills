@@ -10,7 +10,7 @@ When designing PostgreSQL schemas for WormScript (WRM) projects, apply these rul
 - Users/login → `FEATURE USERS`
 - Auth/roles/permissions → `FEATURE AUTH` (includes USERS, BASE; does NOT include ORGANISATIONS)
 - Multiple clients/tenants → `FEATURE ORGANISATIONS`
-- File uploads → `FEATURE FILEHANDLING`
+- File uploads → `FEATURE FILEHANDLING` (includes AUTH, USERS, BASE; does NOT include ORGANISATIONS — add it for org-scoped files)
 - Metadata/tagging → `FEATURE ENTITYCONFIG`
 - Dynamic forms → `FEATURE FORMS`
 - Subscriptions/billing → `FEATURE SUBSCRIPTIONS`

@@ -153,21 +153,22 @@ ORGANISATIONS ─────────────────────►
   ├──────────────────────────────► AUTH ─► USERS ─► BASE
   └──────────────────────────────► USERS ──────► BASE
 
-FILEHANDLING ─────────────────────► ORGANISATIONS ─► (see above)
-  │
-  └──────────────────────────────► USERS ──────► BASE
+FILEHANDLING ─────────────────────► AUTH ─► USERS ─► BASE
+  │                                  (ORGANISATIONS is NOT auto-included — add it
+  └──────────────────────────────►    separately for organisation-scoped attachments)
+                                     USERS ──────► BASE
 
 SUBSCRIBERS ──────────────────────► AUTH ─► USERS ─► BASE
 MULTIAPP    ──────────────────────► AUTH ─► USERS ─► BASE
 
 ENTITYCONFIG ──────────────────────► BASE
 INTEGRATIONS ──────────────────────► BASE
-MESSAGING    ──────────────────────► USERS ──────► BASE
+MESSAGING    ──────────────────────► AUTH ─► USERS ─► BASE
 LINKEDIN     ──────────────────────► AUTH ─► USERS ─► BASE
 
 GRAPHQL     (standalone — no dependencies)
 CHATBOT     (standalone — no dependencies; composes with AUTH)
-ADDITIONAL  (standalone)
+ADDITIONAL  (standalone — project-wide default for per-entity Additional controllers)
 REDIS       (standalone — optional connection string)
 RABBITMQ    (standalone — optional connection string)
 SOFT DELETE (standalone — auto-includes BASE)
@@ -181,8 +182,8 @@ RPC         (standalone — but use CREATE RPC SERVICE to generate the RPC proje
 
 When recommending AUTH, you automatically include: USERS, BASE.
 When recommending ORGANISATIONS, you automatically include: BASE, AUTH, USERS.
-When recommending FILEHANDLING, you automatically include: ORGANISATIONS, USERS, BASE (and AUTH transitively via ORGANISATIONS).
-When recommending MESSAGING, you automatically include: USERS, BASE.
+When recommending FILEHANDLING, you automatically include: AUTH, USERS, BASE. ORGANISATIONS is **not** included — recommend it alongside FILEHANDLING only if the user actually needs organisation-scoped attachments.
+When recommending MESSAGING, you automatically include: AUTH, USERS, BASE.
 When recommending LINKEDIN, you automatically include: AUTH, USERS, BASE.
 CHATBOT is standalone — it adds no dependencies.
 
@@ -199,15 +200,15 @@ The table below lists every valid `FEATURE` keyword accepted by the parser. Writ
 | USERS | `FEATURE USERS` | Auto-includes BASE |
 | AUTH | `FEATURE AUTH` (or `FEATURE AUTHENTICATION`) | Auto-includes BASE + USERS (does NOT include ORGANISATIONS) |
 | ENTITYCONFIG | `FEATURE ENTITYCONFIG` (or `FEATURE CONFIG`) | Auto-includes BASE |
-| FILEHANDLING | `FEATURE FILEHANDLING` | Auto-includes BASE + ORGANISATIONS + USERS (and AUTH transitively) |
+| FILEHANDLING | `FEATURE FILEHANDLING` | Auto-includes BASE + USERS + AUTH (does NOT include ORGANISATIONS — add it for org-scoped attachments) |
 | GRAPHQL | `FEATURE GRAPHQL` | HotChocolate GraphQL layer |
 | MULTIAPP | `FEATURE MULTIAPP` | Multi-application project layout; auto-includes AUTH (+ BASE + USERS) |
 | SUBSCRIBERS | `FEATURE SUBSCRIBERS` | Event subscriber scaffolding; auto-includes BASE + USERS + AUTH |
-| MESSAGING | `FEATURE MESSAGING` | Direct messages, conversations, notifications; auto-includes BASE + USERS |
+| MESSAGING | `FEATURE MESSAGING` | Direct messages, conversations, notifications; auto-includes BASE + USERS + AUTH |
 | INTEGRATIONS | `FEATURE INTEGRATIONS` (or `FEATURE INTEGRATION`) | External-system connections + mappings; auto-includes BASE |
 | LINKEDIN | `FEATURE LINKEDIN` | "Sign In with LinkedIn" (OIDC); auto-includes AUTH (+ USERS + BASE) |
 | CHATBOT | `FEATURE CHATBOT` | In-app AI chatbot; server-side MCP/AI proxy; standalone (no auto-includes) |
-| ADDITIONAL | `FEATURE ADDITIONAL` | Additional controller scaffolding hooks |
+| ADDITIONAL | `FEATURE ADDITIONAL` | Per-entity `<Entity>Additional.cs` partial controller for hand-written endpoints; OR'd with the per-table `ADDCONTROLLER` annotation; never overwritten on rebuild |
 | REDIS | `FEATURE REDIS ['<conn>']` | Distributed caching; optional quoted connection string |
 | RABBITMQ | `FEATURE RABBITMQ ['<conn>']` | RabbitMQ publishing; optional quoted connection string |
 | Swagger (default) | `FEATURE SWAGGER` | Enabled by default; explicit only if previously disabled |
@@ -228,7 +229,7 @@ The table below lists every valid `FEATURE` keyword accepted by the parser. Writ
 | USERS | `20-users.psql` |
 | AUTH | `30-authorisation.psql` |
 | ENTITYCONFIG | `40-entityconfig.psql` |
-| FILEHANDLING | `50-entityattachments.psql` |
+| FILEHANDLING | `50-entityattachments.psql` (+ `55-entityattachments.wrm` lookups; `56-entityattachments-org.wrm` only when ORGANISATIONS is also on) |
 | INTEGRATIONS | `57-integrations.psql` |
 | MULTIAPP | `65-multiapp.psql` |
 | SUBSCRIBERS | `70-subscriptions.psql` |

@@ -455,6 +455,61 @@ CREATE RPC CONTROLLERS TABLES (products, orders);
 
 ---
 
+## CREATE RABBITMQ SERVICE / SUBSCRIBERS
+
+Generate a standalone hosted-service project that consumes messages published by the API project. Requires `FEATURE RABBITMQ` in `CREATE PROJECT`.
+
+```wrm
+CREATE RABBITMQ SERVICE [OVERWRITE] [BUILD];
+CREATE RABBITMQ SUBSCRIBERS [NOTIFY] [CLEAR] [OVERWRITE] [BUILD] [TABLES <t1>, <t2>, ...];
+```
+
+| Option | Description |
+|--------|-------------|
+| `SERVICE` | Scaffold the `{ProjectName}Subscriber/` project once (`Program.cs`, appsettings, shared `INotifier<T>`/`NoNotifier<T>`/`RabbitMqConnectionHolder`) |
+| `SUBSCRIBERS` | Generate a `{Entity}RabbitMqSubscriber.cs` per table with `PUBLISH=RABBITMQ`; re-run whenever the schema changes |
+| `NOTIFY` | Inject `INotifier<T>` so each subscriber fires a downstream notification after a successful write |
+| `CLEAR` | Delete existing subscriber files before generating (`SUBSCRIBERS` only) |
+| `OVERWRITE` | Overwrite existing files without deleting first |
+| `BUILD` | Run `dotnet build` on the subscriber project after generation |
+| `TABLES t1, t2, ...` | Restrict `SUBSCRIBERS` generation to the listed tables (default: all `PUBLISH=RABBITMQ` tables) |
+
+```wrm
+CREATE RABBITMQ SERVICE;
+CREATE RABBITMQ SUBSCRIBERS NOTIFY CLEAR;
+```
+
+Docker assets (`Dockerfile.subscriber`, `docker-compose.subscriber.yml`) are routed to the **solution root**, not shipped inside the subscriber project.
+
+---
+
+## CREATE SERVICE WORKER
+
+Scaffold a standalone `.NET` Worker Service project (`{ProjectName}Worker/`) — a bare `BackgroundService` referencing the Data project, with no HTTP surface and no feature-specific wiring. Not gated on any `FEATURE`.
+
+```wrm
+CREATE SERVICE WORKER [PATH '<dir>'] [CLEAR] [OVERWRITE] [BUILD] [FORMAT];
+```
+
+`WORKER` is the only accepted sub-keyword — `CREATE SERVICE;` alone is a parse error.
+
+| Option | Description |
+|--------|-------------|
+| `PATH '<dir>'` | Override the output path for the worker project |
+| `CLEAR` | Delete the existing worker project folder (including its `.git` history) before generating |
+| `OVERWRITE` | Overwrite existing scaffold files instead of skipping ones that already exist |
+| `BUILD` | Run `dotnet build` on the worker project after generation |
+| `FORMAT` | Run `dotnet format` on the generated project after generation |
+
+```wrm
+CREATE SERVICE WORKER;
+CREATE SERVICE WORKER CLEAR OVERWRITE BUILD;
+```
+
+Generates `Program.cs`, `Worker.cs` (a `BackgroundService` stub to fill in), `Config/AppConfig.cs`, `Logging/*`, `appsettings*.json`. Gets its own `.git` repo and is added to `ProjectNameAll.sln`. Docker assets (`Dockerfile.worker`, `docker-compose.worker.yml`) are routed to the solution root.
+
+---
+
 ## CREATE LOOKUP
 
 Generate additional finder methods (repository + API endpoint) for specific columns.
@@ -645,6 +700,43 @@ CREATE AZURE FUNCTIONS
 
 ---
 
+## CREATE AWS
+
+Generate AWS deployment artifacts. One deployment target is currently supported: ECS Fargate
+(serverless containers).
+
+```wrm
+CREATE AWS CONTAINER
+    REGION "<aws-region>"
+    REGISTRY "<account-id>.dkr.ecr.<region>.amazonaws.com"
+    CLUSTER "<ecs-cluster-name>"
+    [CLOUDFORMATION | NO_CLOUDFORMATION]
+    [GITHUB_ACTIONS | NO_GITHUB_ACTIONS]
+    [CLOUDWATCH | NO_CLOUDWATCH]
+    [SECRETS_MANAGER | NO_SECRETS_MANAGER]
+    [IAM_ROLE | NO_IAM_ROLE]
+    [RDS | NO_RDS];
+```
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `REGION` | `eu-west-2` | AWS region, e.g. `'eu-west-2'`, `'us-east-1'` |
+| `REGISTRY` | Optional | ECR registry URI. The AWS account id is derived from its first label, so set this if you want account-qualified output |
+| `CLUSTER` | Optional | ECS cluster name |
+| `CLOUDFORMATION` | On | Generate CloudFormation infrastructure-as-code templates |
+| `GITHUB_ACTIONS` | On | Generate the CI/CD workflow |
+| `CLOUDWATCH` | On | CloudWatch log group and monitoring |
+| `SECRETS_MANAGER` | On | Hold database credentials in Secrets Manager |
+| `IAM_ROLE` | On | Generate the IAM task role for the ECS container |
+| `RDS` | On | Generate RDS PostgreSQL infrastructure |
+
+Every toggle is on by default, so a bare `CREATE AWS CONTAINER;` emits the full set. Each has a
+matching `NO_` form to switch it off — `NO_RDS` when you already have a database, for example.
+
+`CONTAINER` is required: `CREATE AWS;` on its own is an error, as is any other target.
+
+---
+
 ## STAGE
 
 Jump to a specific build stage without re-running earlier stages. Useful for running component generation against a previously built project.
@@ -694,8 +786,10 @@ Commands must appear in this order:
 7. `CREATE API` (after CREATE MODELS)
 8. `CREATE MCP` (after CREATE MODELS, typically after CREATE API)
 9. `CREATE RPC` (after CREATE MODELS, typically after CREATE API)
-10. `CREATE WEBSITE` (anytime — no database read required; also runs automatically as part of `wrm init <name> react`)
-11. `CREATE COMPONENTS` (after CREATE API or with STAGE)
-12. `CREATE AZURE` (after CREATE MODELS)
+10. `CREATE RABBITMQ SERVICE/SUBSCRIBERS` (after CREATE MODELS, requires `FEATURE RABBITMQ`)
+11. `CREATE SERVICE WORKER` (anytime after CREATE PROJECT — no database read required)
+12. `CREATE WEBSITE` (anytime — no database read required; also runs automatically as part of `wrm init <name> react`)
+13. `CREATE COMPONENTS` (after CREATE API or with STAGE)
+14. `CREATE AZURE` (after CREATE MODELS)
 
 Or use `STAGE` to skip to a specific point.
