@@ -1,6 +1,6 @@
 # WRM Project Examples
 
-Real-world examples of .wrm scripts and SQL schemas.
+Worked examples of .wrm scripts and SQL schemas.
 
 ---
 
@@ -60,33 +60,33 @@ CREATE COMPONENTS REACT;
 
 ---
 
-## Example 2: RevCamp (Event Management)
+## Example 2: CampBooker (Event Management)
 
 A full-featured event/camp management application with auth, file handling, and multiple entity relationships.
 
-### Build Script: `.wrm/RevCamp.wrm`
+### Build Script: `.wrm/CampBooker.wrm`
 
 ```wrm
-CREATE PROJECT RevCamp
+CREATE PROJECT CampBooker
     FEATURE SWAGGER
     FEATURE SOFT DELETE
-    CONNECTION POSTGRES 'Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=RevCamp'
+    CONNECTION POSTGRES 'Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=CampBooker'
     HTTP 5010 HTTPS 5011
     FEATURE USERS
     FEATURE ORGANISATIONS
     FEATURE FILEHANDLING
     FEATURE AUTH;
 
-DATABASE RUN '.wrm/RevCamp.sql';
+DATABASE RUN '.wrm/CampBooker.sql';
 
-CREATE TESTDATA TESTCASES 10;
+CREATE TESTDATA IFEMPTY TESTCASES 10;
 CREATE MODELS;
-CREATE MODEL FLAT Registrations FROM camps HAVING bookings;
+CREATE MODEL FLAT Registrations FROM camps WITH bookings;
 
 CREATE API CONTROLLERS SERVICE OVERWRITE CLEAR;
 ```
 
-### Schema highlights: `.wrm/RevCamp.sql`
+### Schema highlights: `.wrm/CampBooker.sql`
 
 ```sql
 -- Uses base.tracking for all tables
@@ -109,7 +109,7 @@ COMMENT ON COLUMN camps.organisation_id IS '##';
 COMMENT ON COLUMN camps.camp_title IS '##';
 CREATE INDEX camps_organisation_idx ON camps (organisation_id);
 
--- Enum table with dropdown UI
+-- Enum table
 CREATE TABLE facility_types
     (
         facility_type_id INTEGER PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
@@ -120,7 +120,7 @@ CREATE TABLE facility_types
         CONSTRAINT fk_facility_types_organisation_id FOREIGN KEY(organisation_id)
             REFERENCES organisations(organisation_id)
     );
-COMMENT ON TABLE facility_types IS 'ENUM DROPDOWN';
+COMMENT ON TABLE facility_types IS 'ENUM';
 COMMENT ON COLUMN facility_types.facility_group_id IS '##';
 
 -- Bookings with multiple FindBy annotations
@@ -183,45 +183,46 @@ CREATE INDEX contacts_email_idx ON contacts (email);
 -- Entity contacts (cross-entity association)
 CREATE TABLE entity_contacts
     (
-        contact_id INTEGER PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+        entity_contact_id INTEGER PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
         LIKE base.tracking INCLUDING DEFAULTS INCLUDING CONSTRAINTS,
+        contact_id INTEGER NOT NULL REFERENCES contacts(contact_id),
         entity_id INT NOT NULL,
         entity_type VARCHAR(20) NOT NULL
     );
-COMMENT ON TABLE entity_contacts IS 'ENTITIES:users, sites, organisations';
+COMMENT ON COLUMN entity_contacts.contact_id IS '##';
+COMMENT ON COLUMN entity_contacts.entity_type IS '##&entity_id';
 ```
 
-### Separate UI script: `.wrm/RevCampUI.wrm`
+### Separate UI script: `.wrm/CampBookerUI.wrm`
 
-Uses `SET STAGE API` to skip database reading and generate components for an already-built project:
+Has only `CREATE PROJECT` and `CREATE COMPONENTS`, to regenerate the components of an already-built project. Run it with `wrm build CampBookerUI`:
 
 ```wrm
-CREATE PROJECT RevCamp
+CREATE PROJECT CampBooker
     FEATURE SWAGGER
     FEATURE SOFT DELETE
-    CONNECTION POSTGRES 'Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=RevCamp'
+    CONNECTION POSTGRES 'Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=CampBooker'
     HTTP 5010 HTTPS 5011
     FEATURE USERS
     FEATURE ORGANISATIONS
     FEATURE FILEHANDLING
     FEATURE AUTH;
 
-SET STAGE API;
 CREATE COMPONENTS COREUI OVERWRITE;
 ```
 
-### Azure deployment script: `.wrm/RevCamp.Azure.wrm`
+### Azure deployment script: `.wrm/CampBooker.Azure.wrm`
 
 ```wrm
-CREATE PROJECT RevCamp
+CREATE PROJECT CampBooker
     FEATURE SWAGGER
-    FEATURE HARD DELETE
-    CONNECTION POSTGRES 'Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=RevCamp'
-    FEATURE USER
+    FEATURE SOFT DELETE
+    CONNECTION POSTGRES 'Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=CampBooker'
+    FEATURE USERS
     FEATURE ORGANISATIONS
     FEATURE FILEHANDLING;
 
-DATABASE RUN '.wrm/RevCamp.sql';
+DATABASE RUN '.wrm/CampBooker.sql';
 
 CREATE MODELS;
 
@@ -238,20 +239,20 @@ CREATE AZURE FUNCTIONS
 
 ---
 
-## Example 3: ITMS (IT Management System)
+## Example 3: NetManager (Network Management)
 
 A project using hard delete, multiple SQL scripts, and custom UI templates.
 
-### Build Script: `.wrm/ITMS.wrm`
+### Build Script: `.wrm/NetManager.wrm`
 
 ```wrm
-CREATE PROJECT ITMS
+CREATE PROJECT NetManager
     FEATURE SWAGGER
     FEATURE HARD DELETE
-    CONNECTION POSTGRES 'Host=localhost:5432;Username=postgres;Password=postgres;Database=ITMS'
+    CONNECTION POSTGRES 'Host=localhost:5432;Username=postgres;Password=postgres;Database=NetManager'
     FEATURE USERS
     FEATURE AUTH
-    FEATURE ORGS
+    FEATURE ORG
     FEATURE FILEHANDLING;
 
 DATABASE RUN 'sql/network.sql';
@@ -266,27 +267,25 @@ CREATE API SERVICE OVERWRITE;
 ```
 
 **Key patterns:**
-- Uses `FEATURE ORGS` (shorthand for ORGANISATIONS)
+- Uses `FEATURE ORG` (shorthand for ORGANISATIONS)
 - Multiple `DATABASE RUN` commands for different SQL scripts
 - `OVERWRITE` on both models and API to replace existing files
 - Separate `CREATE API CONTROLLERS` and `CREATE API SERVICE` commands
 
-### Separate UI script: `.wrm/ITMS_UX.wrm`
+### Separate UI script: `.wrm/NetManager_UX.wrm`
 
 Uses custom user templates from a project-specific directory:
 
 ```wrm
-CREATE PROJECT ITMS
+CREATE PROJECT NetManager
     FEATURE SWAGGER
     FEATURE HARD DELETE
-    CONNECTION POSTGRES 'Host=localhost:5432;Username=postgres;Password=postgres;Database=ITMS';
+    CONNECTION POSTGRES 'Host=localhost:5432;Username=postgres;Password=postgres;Database=NetManager';
 
-STAGE API;
-CREATE COMPONENTS USER TEMPLATES "ITMSReact/UXTemplates" PATH "ITMSReact" OVERWRITE;
+CREATE COMPONENTS USER TEMPLATES "NetManagerReact/UXTemplates" PATH "NetManagerReact" OVERWRITE;
 ```
 
 **Key patterns:**
-- `STAGE API` (without SET) also works
 - `USER` component type with custom `TEMPLATES` path
 - `PATH` specifies where generated components go
 
@@ -300,9 +299,9 @@ A typical end-to-end flow once the `.wrm` script is written:
 # 1. Generate the .NET solution + components from the schema
 wrm build
 
-# 2. Run the API service locally (uses the script's HTTPS port)
+# 2. Run the API service locally (uses the script's ports)
 wrm run
-#    → opens https://localhost:<PORT>/swagger
+#    → Swagger is at http://localhost:<HTTP_PORT>/swagger/
 
 # 3. Deploy as a local Docker stack (API + Postgres)
 wrm deploy docker
@@ -314,7 +313,7 @@ wrm run mcp
 wrm deploy docker-cloudflare
 ```
 
-`wrm run` and `wrm deploy` both pick the default `.wrm` script automatically when there is exactly one in `./.wrm`. To target a specific script, pass its name: `wrm run RevCamp`, `wrm deploy docker RevCamp`.
+`wrm run` and `wrm deploy` both pick the default `.wrm` script automatically when there is exactly one in `./.wrm`. Both read the script first, which executes its SQL files again, so remove `SCHEMA … DROP` from it before you use them. To target a specific script, pass its name: `wrm run CampBooker`, `wrm deploy docker CampBooker`.
 
 ---
 
@@ -325,7 +324,7 @@ wrm deploy docker-cloudflare
 | Standard full build | `CREATE MODELS; CREATE API CONTROLLERS SERVICE; CREATE COMPONENTS REACT;` |
 | Regenerate everything | Add `OVERWRITE CLEAR` to CREATE API and CREATE COMPONENTS |
 | Multiple SQL files | Multiple `DATABASE RUN` commands |
-| Skip to component gen | `SET STAGE API; CREATE COMPONENTS COREUI OVERWRITE;` |
-| Flat composite model | `CREATE MODEL FLAT <Name> FROM <table> HAVING <subtables>;` |
+| Regenerate components only | A second script with `CREATE PROJECT …;` and `CREATE COMPONENTS COREUI OVERWRITE;` |
+| Flat composite model | `CREATE MODEL FLAT <Name> FROM <table> WITH <subtables>;` |
 | Custom frontend templates | `CREATE COMPONENTS USER TEMPLATES "<path>" PATH "<path>";` |
 | Full-featured project | `FEATURE AUTH` (pulls in USERS + BASE; add `FEATURE ORGANISATIONS` separately for multi-tenancy) |

@@ -3,7 +3,7 @@
 # Usage: bash install.sh [--tool <tool>] [--skill <skill>] [--project-dir <path>]
 #
 # Tools:  claude-code (default), cursor, copilot, windsurf, all
-# Skills: wrm-data-builder, wrm, all (default: all)
+# Skills: wrm-data-builder, wrm-tool, all (default: all)
 
 set -e
 

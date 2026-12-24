@@ -2,7 +2,7 @@
 
 Features are optional capabilities enabled with `FEATURE <name>` in the CREATE PROJECT block. Features auto-include their dependencies.
 
-**This is the user-facing feature guide** — what each feature creates, when to use it, dependencies. For implementation details (how features gate templates, file copying, condition evaluation), see [`wrm-development/FEATURES.md`](../../wrm-development/FEATURES.md). For per-table feature configuration via SQL annotations, see [`wrm-development/TABLE_ANNOTATIONS.md`](../../wrm-development/TABLE_ANNOTATIONS.md).
+This guide covers what each feature creates, when to use it and what it depends on, as of WRM 3.11.1. For settings on a single table (`PAGED`, `HISTORY`, `PUBLISH=` and so on), see `WRM_ANNOTATIONS.md` in the `wrm-data-builder` skill.
 
 ---
 
@@ -24,15 +24,15 @@ Controls whether Swagger/OpenAPI documentation is generated for the API.
 
 ### BASE
 **Keyword:** `FEATURE BASE`
-**Auto-included by:** ORGANISATIONS, USERS, ENTITYCONFIG, FILEHANDLING, AUTH
+**Auto-included by:** ORGANISATIONS, USERS, AUTH, ENTITYCONFIG, FILEHANDLING, MULTIAPP, SUBSCRIBERS, MESSAGING, INTEGRATIONS, FORMS, LINKEDIN, SOFT DELETE
 
-Adds common base columns to all tables via PostgreSQL `LIKE` clause inheritance.
+Creates sets of common columns that your tables copy with a PostgreSQL `LIKE` clause.
 
 **Base schemas created:**
 | Schema Table | Columns | Purpose |
 |-------------|---------|---------|
-| `base.tracking` | `created_at`, `updated_at`, `is_deleted`, `organisation_id` | Audit timestamps and soft delete |
-| `base.gps` | NMEA GPS fields | GPS/location tracking |
+| `base.tracking` | `created_at`, `updated_at`; plus `is_deleted` (SOFT DELETE), `created_by` and `updated_by` (USERS), `organisation_id` (ORGANISATIONS), `application_id` (MULTIAPP) | Audit, soft delete and ownership |
+| `base.gps` | `lat`, `lng`, `alt`, `speedNMi`, `heading`, `valid`, `quality`, `HDOP`, `sats` | GPS/location tracking |
 | `base.address` | `house_name_or_number`, `street`, `town_or_city`, `county`, `postcode`, `country`, `what3words`, `latitude`, `longitude` | Standardised address |
 | `base.event` | `event_at`, `event_type_id`, `event_data` (JSON) | Event logging |
 
@@ -42,21 +42,23 @@ Adds common base columns to all tables via PostgreSQL `LIKE` clause inheritance.
 | `event_classes` | Categories of events (Vehicle, User-Action, Session, etc.) |
 | `event_types` | Specific event types within a class |
 
-**Usage in SQL:** When BASE is enabled, use `LIKE base.tracking INCLUDING DEFAULTS INCLUDING CONSTRAINTS` in your CREATE TABLE statements to inherit the tracking columns.
+**Usage in SQL:** When BASE is enabled, use `LIKE base.tracking INCLUDING DEFAULTS INCLUDING CONSTRAINTS` in your CREATE TABLE statements to copy the tracking columns. Do not declare any of those columns again in the same table: PostgreSQL rejects the duplicate.
 
 ---
 
 ### ORGANISATIONS
-**Keyword:** `FEATURE ORGANISATIONS` (also accepts `FEATURE ORGS`)
+**Keyword:** `FEATURE ORGANISATIONS` (also accepts `FEATURE ORG`)
 **Requires:** BASE, AUTH, USERS (all auto-included)
 
-Multi-tenant organisation management with parent-child hierarchies. Adds `organisation_id` to all entity tables.
+Multi-tenant organisation management with parent-child hierarchies. Adds `organisation_id` to `base.tracking`, so every table that uses `LIKE base.tracking` belongs to an organisation. PostgreSQL only.
 
 **Tables created:**
 | Table | Description |
 |-------|-------------|
 | `organisation_types` | Enum of org types (Charity, Company, Government Agency, etc.) |
 | `organisations` | Client organisations with name, type, parent org, address fields |
+
+**Who sees what:** A SuperAdmin can use every organisation. Everyone else is limited to their own and its child organisations. An Organisation Admin manages the users of those organisations through `api/accounts`.
 
 **When to use:** The user needs to isolate data by organisation, support multiple clients, or have a hierarchy of groups/companies.
 
@@ -77,6 +79,7 @@ User accounts, profiles, groups, and communication preferences.
 | `user_groups` | Named groups of users |
 | `user_group_members` | Maps users to groups |
 | `user_events` | User activity log for auditing |
+| `sessions`, `session_events` | Sign-in sessions and what happened in them |
 
 **When to use:** The application has user accounts of any kind.
 
@@ -101,6 +104,16 @@ JWT-based authentication with role-based access control (RBAC).
 - `JwtTokenService.cs` for token generation
 - `[Authorize]` attributes on all controller endpoints
 - System permissions: `VIEW_<TABLE>`, `EDIT_<TABLE>`, `DELETE_<TABLE>` for every entity
+
+- `api/me` for the signed-in user's own account, and `api/accounts` for managing users
+- Three roles: `SystemAdmin` (`SuperAdmin` with ORGANISATIONS), `Admin` and `Editor`. Only the top role can change roles and permissions
+
+**Signing in:**
+- The first build creates `systemadmin@example.com` (`superadmin@example.com` with ORGANISATIONS) with a random password. It is recorded as `SYSTEM_ADMIN_INITIAL_PASSWORD` in `.env.<projectname>`, in the solution folder. Git ignores that file; it also holds the JWT signing key.
+- `POST /api/auth/register` answers 403 until `AllowRegistration` is `true` in `appsettings.json`. Switching it on lets anyone who can reach the site create an account.
+- The HTTP MCP and RPC services take the same bearer token and check the same permissions. An MCP server using `STDIO` has no sign-in.
+
+**Projects built before 3.11.1** need a few one-off steps, including SQL that removes permissions from Admin and Editor. They are in the changelog on the [NuGet page](https://www.nuget.org/packages/Wrm).
 
 **When to use:** The user mentions login, authentication, authorization, roles, permissions, or access control.
 
@@ -139,7 +152,7 @@ COMMENT ON TABLE documents IS 'PAGED, ATTACHMENTS';
 ---
 
 ### ENTITYCONFIG
-**Keyword:** `FEATURE ENTITYCONFIG` (also `FEATURE CONFIG`)
+**Keyword:** `FEATURE ENTITYCONFIG`
 **Requires:** BASE
 
 Key-value metadata and tagging that can be attached to any entity.
@@ -180,7 +193,7 @@ CREATE MCP SERVICE;        -- generate the MCP service project
 CREATE MCP CONTROLLERS;    -- generate MCP controllers only
 ```
 
-Internally, WRM adds an `MCP` flag (and an `MCP_HTTP` or `MCP_STDIO` transport flag) to the feature set only while the MCP project is being emitted, and removes them again afterwards, so templates can check `//WRM_IF HasFeature("MCP")`. The user never writes `FEATURE MCP` — and doing so raises *"Unknown feature MCP"*.
+Writing `FEATURE MCP` stops the build with *"Unknown feature MCP"*.
 
 See the [`COMMAND_REFERENCE.md` § CREATE MCP](COMMAND_REFERENCE.md) section for full syntax.
 
@@ -191,13 +204,13 @@ See the [`COMMAND_REFERENCE.md` § CREATE MCP](COMMAND_REFERENCE.md) section for
 **Keyword:** `FEATURE RPC`
 **Requires:** None
 
-`FEATURE RPC` is accepted by the parser and adds `"RPC"` to the project's feature set. However, the actual JSON-RPC 2.0 service project is generated by a separate top-level command, not by `FEATURE RPC` alone:
+`FEATURE RPC` is accepted but generates nothing. The JSON-RPC 2.0 service project comes from its own command:
 
 ```wrm
 CREATE RPC SERVICE CONTROLLERS;
 ```
 
-During `CREATE RPC` generation, the builder transiently sets the `RPC` feature flag so templates can check `//WRM_IF HasFeature("RPC")`. You do not need to write `FEATURE RPC` explicitly in your script — `CREATE RPC SERVICE` handles it. See [`COMMAND_REFERENCE.md` § CREATE RPC](COMMAND_REFERENCE.md) for full syntax.
+You do not need `FEATURE RPC` in your script. See [`COMMAND_REFERENCE.md` § CREATE RPC](COMMAND_REFERENCE.md) for full syntax.
 
 ---
 
@@ -205,7 +218,9 @@ During `CREATE RPC` generation, the builder transiently sets the `RPC` feature f
 **Keyword:** `FEATURE MULTIAPP`
 **Requires:** AUTH (auto-included, which transitively includes BASE + USERS)
 
-Supports multiple web applications accessing the same service with an Application ID.
+Lets several web applications share one service and database. Each request names its application in the `RT-APPID` header, and everyone except a SystemAdmin or SuperAdmin needs one to sign in.
+
+**Tables created:** `applications`, `user_applications`. Also adds `application_id` to `base.tracking`.
 
 ---
 
@@ -213,7 +228,11 @@ Supports multiple web applications accessing the same service with an Applicatio
 **Keyword:** `FEATURE SUBSCRIBERS`
 **Requires:** BASE, USERS, AUTH (all auto-included)
 
-Generates event-subscriber scaffolding (templates in `Worm/Templates/Features/Subscribers/`).
+Adds subscription tiers and the users subscribed to them, with their endpoints. Mark an endpoint with `[RequireSubscription]` to allow it only for users whose tier includes that ability, or up to a limit.
+
+**Tables created:** `subscription_tiers`, `user_subscriptions`
+
+This is not the RabbitMQ consumer project. For that, see `CREATE RABBITMQ SUBSCRIBERS` in [COMMAND_REFERENCE.md](COMMAND_REFERENCE.md).
 
 ---
 
@@ -236,7 +255,7 @@ Generated artefacts:
 - `ProjectApi/Messaging/MessagesAdditionalController.cs` — `POST /api/messages/send`, `PUT /api/messages/{id}/delivered`, `PUT /api/messages/{id}/viewed`.
 - `services.AddMessagingServices()` is injected into `Startup.ConfigureServices`.
 
-Unread messages are pulled via the auto-generated `GET /api/messageRecipients/findByRecipientUserId/{userId}` endpoint; filter the result by `sendStateId != VIEWED` client-side. Push notifications are out of scope for the current iteration.
+Unread messages are pulled via the auto-generated `GET /api/messagerecipients/findbyorderedrecipientuserid?recipientUserId={userId}` endpoint; filter the result by `sendStateId != VIEWED` client-side. Push notifications are out of scope for the current iteration.
 
 ```wrm
 CREATE PROJECT MyApp
@@ -260,12 +279,12 @@ Adds backend scaffolding for connecting the project to external systems and trac
 | `integration_connections` | One row per configured connection. `name`, `is_active`, `last_synced_at`, plus `connection_config JSONB` (`HIDE`) for endpoint params and credential references |
 | `integration_entity_mappings` | Maps a local entity (`local_entity_type` + `local_entity_id`) to its external counterpart (`external_entity_ref`) for a given connection. Unique index prevents duplicate mappings per connection |
 
-**Org scoping:** When `FEATURE ORGANISATIONS` is also active, `integration_connections` gains an `organisation_id` column (via `LIKE base.tracking`) and a `FindByOrganisationId` lookup endpoint, scoping connections per tenant. Without ORGANISATIONS, connections are global to the project.
+**Org scoping:** When `FEATURE ORGANISATIONS` is also active, `integration_connections` gains an `organisation_id` column (via `LIKE base.tracking`) and a `findbyorganisationid` lookup endpoint, scoping connections per tenant. Without ORGANISATIONS, connections are global to the project.
 
 **Auto-generated endpoints (via `##` column annotations):**
-- `GET /api/integrationConnections/findByIntegrationConnectionTypeId/{id}` — connections of a given type
-- `GET /api/integrationEntityMappings/findByIntegrationConnectionId/{id}` — all mappings for a connection
-- `GET /api/integrationEntityMappings/findByLocalEntityTypeAndLocalEntityId/{type}/{id}` — external refs for a local entity
+- `GET /api/integrationconnections/findbyintegrationconnectiontypeid?integrationConnectionTypeId={id}` — connections of a given type
+- `GET /api/integrationentitymappings/findbyintegrationconnectionid?integrationConnectionId={id}` — all mappings for a connection
+- `GET /api/integrationentitymappings/findbylocalentityid?localEntityId={id}` — external refs for a local record; filter the result by `localEntityType`
 
 **Security:** `connection_config` and `mapping_config` are marked `HIDE` — excluded from all DTOs and API responses. They store a **reference** to credentials (e.g. a secrets vault key), never raw passwords or tokens. The application layer is responsible for resolving the reference at runtime.
 
@@ -282,7 +301,7 @@ Adds backend scaffolding for connecting the project to external systems and trac
 | **Wire credentials vault** | The application layer must resolve `credential_key` (or equivalent field) to the actual secret at runtime. WRM does not generate vault-resolver code |
 | **Implement sync logic** | WRM generates CRUD endpoints for connections and mappings, not sync runners. Write services that call external APIs, update `last_synced_at`, and populate `integration_entity_mappings` |
 | **Establish `local_entity_type` convention** | Decide what string identifies each table (e.g. plural snake_case `orders`, or class name `Order`). Document it in your project and use it consistently when inserting mapping rows |
-| **Audit generated controllers** | Although `connection_config` is `HIDE`, verify that your generated `POST /api/integrationConnections` and `PUT` endpoints do not inadvertently echo any part of the config object in error messages |
+| **Audit generated controllers** | Although `connection_config` is `HIDE`, verify that your generated `POST /api/integrationconnections` and `PUT` endpoints do not inadvertently echo any part of the config object in error messages |
 
 ```wrm
 CREATE PROJECT MyApp
@@ -290,6 +309,31 @@ CREATE PROJECT MyApp
     FEATURE ORGANISATIONS
     FEATURE INTEGRATIONS;
 ```
+
+---
+
+### FORMS
+**Keyword:** `FEATURE FORMS` (also accepts `FEATURE FORM`)
+**Requires:** BASE, USERS, AUTH (all auto-included)
+
+Lets users define forms as data (a checklist, an inspection, a survey), schedule them and fill them in, with no schema change per form.
+
+**Tables created:**
+| Table | Description |
+|-------|-------------|
+| `form_comment_sources` | ENUM: how a field comment was entered (`text`, `voice`) |
+| `form_definitions` | One row per form, with its owner and whether it is published as a template |
+| `field_definitions` | The fields of a form: `checkbox`, `integer`, `decimal`, `text`, `dropdown` or `date` |
+| `form_schedules` | When a form is due |
+| `form_submissions` | One filling-in of a form by a user for a date |
+| `field_values` | The answer to one field in one submission |
+
+**Auto-generated:**
+- `api/myforms` — the signed-in user's own forms, schedules, submissions and history. Another user's form answers 404.
+- Two tree models: `FormDetails` (a form with its fields and schedules) and `SubmissionDetails` (a submission with its answers).
+- A `PUBLISH_FORMS` permission, needed to publish a form as a template for everyone.
+
+**When to use:** Users need checklists, inspections, surveys or any form they can design themselves.
 
 ---
 
@@ -393,7 +437,7 @@ For each table whose `COMMENT ON TABLE` contains `PUBLISH=RABBITMQ`, WRM:
 - Forces `UseServiceLayer = true` (publisher hooks live on the service, not the repository).
 - Generates `<Entity>RabbitMqPublisher.cs` per entity.
 - Copies `RabbitMqConnectionHolder.cs` (process-wide singleton `IConnection`).
-- Adds `<PackageReference Include="RabbitMQ.Client" Version="6.8.1" />` to the API `.csproj`.
+- Adds `<PackageReference Include="RabbitMQ.Client" Version="7.3.1" />` to the API `.csproj`.
 - Includes a RabbitMQ service block in the generated docker-compose files plus a standalone `docker-compose.rabbit.yml` and `publish-docker-rabbit.ps1`.
 
 **Topology** (created lazily on first publish):
@@ -413,6 +457,8 @@ CREATE PROJECT ShopApp
 ```sql
 COMMENT ON TABLE orders IS 'PUBLISH=RABBITMQ';
 ```
+
+`RABBITMQ` is the only broker WRM can generate code for. `NOTIFY=RABBITMQ` sends a message after the API has saved the change itself; use either `PUBLISH` or `NOTIFY` on a table, not both.
 
 The default Docker image is `rabbitmq:3-management-alpine`. Swap to `dhi/rabbitmq` (Docker Hardened Images) by editing `docker-compose.rabbit.yml` after generation if you have a Docker subscription with hardened-images access.
 
@@ -434,9 +480,7 @@ FEATURE ORGANISATIONS
 FEATURE FILEHANDLING          (ORGANISATIONS is NOT auto-included — add it for multi-tenant attachments)
   └─► FEATURE AUTH
   │     └─► FEATURE USERS ─► BASE
-  └─► FEATURE USERS
-        └─► FEATURE BASE
-              └─► FEATURE USERS ─► BASE
+  └─► FEATURE USERS ─► BASE
 
 FEATURE ENTITYCONFIG
   └─► FEATURE BASE
@@ -460,7 +504,12 @@ FEATURE ADDITIONAL  (no dependencies)
 FEATURE MESSAGING
   └─► FEATURE AUTH
         └─► FEATURE USERS ─► BASE
+FEATURE FORMS
+  └─► FEATURE AUTH
+        └─► FEATURE USERS ─► BASE
 FEATURE INTEGRATIONS
+  └─► FEATURE BASE
+FEATURE SOFT DELETE
   └─► FEATURE BASE
 FEATURE LINKEDIN
   └─► FEATURE AUTH
@@ -490,6 +539,7 @@ FEATURE RABBITMQ ['<conn>']  (no dependencies — optional quoted connection str
 | "Redis cache" | `FEATURE REDIS 'localhost:6379'` |
 | "publish events" / "RabbitMQ" / "message broker" | `FEATURE RABBITMQ 'amqp://guest:guest@localhost:5672/'` plus `PUBLISH=RABBITMQ` on the table comment |
 | "tags" / "custom metadata" / "key-value config" | `FEATURE ENTITYCONFIG` |
+| "checklists" / "inspections" / "surveys" / "custom forms" | `FEATURE FORMS` |
 | "connect to Jira / Slack / GitHub / AWS" / "external integrations" / "sync with external system" | `FEATURE INTEGRATIONS` |
 | "sign in with LinkedIn" / "LinkedIn login" / "social login" | `FEATURE LINKEDIN` (auto-includes `AUTH`) |
 | "AI assistant" / "chatbot" / "in-app chat widget" | `FEATURE CHATBOT` (standalone; proxies to an MCP/AI service) |

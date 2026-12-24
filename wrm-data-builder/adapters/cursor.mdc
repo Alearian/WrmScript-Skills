@@ -22,36 +22,40 @@ You are an expert in designing PostgreSQL schemas fully compatible with WormScri
 - File uploads → `FEATURE FILEHANDLING` (includes AUTH, USERS, BASE; does NOT include ORGANISATIONS — add it for org-scoped files)
 - Metadata/tags → `FEATURE ENTITYCONFIG`
 - Dynamic forms → `FEATURE FORMS`
-- Subscription tiers → `FEATURE SUBSCRIPTIONS`
+- Subscription tiers → `FEATURE SUBSCRIBERS`
+- Messages/chat/notifications → `FEATURE MESSAGING`
+- External systems (Jira, Slack) → `FEATURE INTEGRATIONS`
 
 **Step 3 — Detect conflicts.** Check user columns against WRM reserved names. NEVER silently resolve — always ask:
 > "Your table `{table}` defines `{column}` which WRM's {FEATURE} already provides. A) Use WRM's (recommended) B) Rename yours C) Keep yours D) Other"
 
-Reserved names: `created_at`, `updated_at`, `is_deleted`, `created_by`, `updated_by` (BASE tracking); `organisation_id` (ORGANISATIONS); `role_id`, `permission_id` (AUTH); `attachment_id`, `folder_id` (FILEHANDLING).
+Reserved names: `created_at`, `updated_at`, `is_deleted`, `created_by`, `updated_by` (BASE tracking); `organisation_id` (ORGANISATIONS, added to base.tracking); `role_id`, `permission_id` (AUTH); `attachment_id`, `folder_id` (FILEHANDLING).
 
 **Step 4 — Classify tables.** Apply automatically, tell user what was applied.
 - ≤20 fixed rows → `COMMENT ON TABLE ... IS 'ENUM'`
 - Expected >10,000 rows → `COMMENT ON TABLE ... IS 'PAGED'`
 - System-managed → `COMMENT ON TABLE ... IS 'READONLY'`
-- Audit log → `COMMENT ON TABLE ... IS 'EVENT'`
+- Audit log → `COMMENT ON TABLE ... IS 'EVENT, READONLY'`
+- Old versions must be kept → `COMMENT ON TABLE ... IS 'HISTORY'`
 - File attachments → `COMMENT ON TABLE ... IS 'ATTACHMENTS'`
 - Hidden from API → `COMMENT ON TABLE ... IS 'HIDE'`
 
 Column comments:
 - FK columns and natural lookup keys → `COMMENT ON COLUMN ... IS '##'`
 - Org-scoped FK → `COMMENT ON COLUMN ... IS '##&organisation_id'`
-- Display name → `COMMENT ON COLUMN ... IS 'NAME'`
+- Display name → `COMMENT ON COLUMN ... IS 'NAME'` (with a lookup: `'##, NAME'`; one comment per column)
 - Password/token → `COMMENT ON COLUMN ... IS 'HIDE'`
 
 Do NOT add CREATE LOOKUP — WRM generates these from `##` automatically.
 
 **Step 5 — Write SQL with these rules:**
-1. All user tables in `public` schema — `base.*` LIKE refs allowed; any other schema prefix → move to public and notify user with: *"moved to public schema — request multi-schema at https://github.com/Alearian/WormScript/issues"*
+1. All user tables in `public` schema — `base.*` LIKE refs allowed; any other schema prefix → move to public and notify user with: *"moved to public schema — request multi-schema at https://github.com/Alearian/WrmScript-Skills/issues"*
 2. Column order: **PK → LIKE clauses → FK columns → other columns**
 3. PK: always first, always `INTEGER` or `BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY`
 4. LIKE base.tracking on all standard tables when BASE active; NOT on ENUM or EVENT tables
 5. Table names: plural snake_case; PK name: `{singular_table}_id`
 6. FK columns end in `_id`
+7. With `FEATURE ORGANISATIONS`, `LIKE base.tracking` already brings in `organisation_id`. Do not declare it again: PostgreSQL rejects the duplicate column. Without that feature neither the column nor the `organisations` table exists, so leave out every line that names them.
 
 **Step 6 — Output:**
 1. Annotated SQL file(s) as fenced code blocks with suggested filename
@@ -65,12 +69,11 @@ Do NOT add CREATE LOOKUP — WRM generates these from `##` automatically.
 CREATE TABLE {plural} (
     {singular}_id  INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     LIKE base.tracking INCLUDING DEFAULTS INCLUDING CONSTRAINTS,
-    organisation_id INTEGER NOT NULL REFERENCES organisations(organisation_id),
     {fk}_id        INTEGER NOT NULL REFERENCES {fk_table}({fk}_id),
     {column}       {TYPE} NOT NULL
 );
 COMMENT ON TABLE {plural} IS 'PAGED';
-COMMENT ON COLUMN {plural}.organisation_id IS '##&organisation_id';
+COMMENT ON COLUMN {plural}.organisation_id IS '##';   -- only with FEATURE ORGANISATIONS
 COMMENT ON COLUMN {plural}.{fk}_id IS '##';
 COMMENT ON COLUMN {plural}.{key} IS '##';
 COMMENT ON COLUMN {plural}.{name} IS 'NAME';
@@ -103,5 +106,5 @@ DATABASE RUN '.wrm/<Name>.sql';
 CREATE TESTDATA IFEMPTY TESTCASES 10;
 CREATE MODELS;
 CREATE API CONTROLLERS SERVICE OVERWRITE;
-CREATE COMPONENTS;
+CREATE COMPONENTS REACT;
 ```

@@ -1,10 +1,10 @@
 # WormScript AI Skills
 
-Expert AI skills for [WormScript (WRM)](https://github.com/Alearian/WormScript) — the .NET code scaffolding tool that generates complete APIs, Dapper repositories, and React components from your PostgreSQL schema.
+Expert AI skills for [WormScript (WRM)](https://www.nuget.org/packages/Wrm) — the .NET code scaffolding tool that generates complete APIs, Dapper repositories, and React components from your PostgreSQL schema.
 
 These skills give AI assistants deep knowledge of WRM conventions, annotations, features, and patterns so they can help you design schemas and build projects correctly, first time.
 
-**WRM Version:** 3.3.5-WIP (3.3.4 released)  
+**WRM Version:** 3.11.1  
 **Supports:** Claude Code, Cursor, GitHub Copilot, Windsurf, and any tool that accepts a custom system prompt.
 
 ---
@@ -17,8 +17,7 @@ WRM project and build assistant. Use when you want to:
 - Write or edit a `.wrm` build script
 - Choose WRM features, configure ports, set up Docker
 - Generate models, APIs, and web components with `wrm build`
-- Deploy to Azure Container Apps or Azure Functions
-- Use `STAGE` to re-run one part of the build
+- Run and deploy the result: locally, in Docker, on Azure or on AWS
 
 > SQL schema design is **not** this skill's responsibility — use `wrm-data-builder` for that.
 
@@ -40,15 +39,15 @@ PostgreSQL schema designer for WRM. Use when you want to:
 
 **macOS / Linux:**
 ```bash
-git clone https://github.com/Alearian/WormScript-Skills.git
-cd WormScript-Skills
+git clone https://github.com/Alearian/WrmScript-Skills.git
+cd WrmScript-Skills
 bash install.sh
 ```
 
 **Windows (PowerShell):**
 ```powershell
-git clone https://github.com/Alearian/WormScript-Skills.git
-cd WormScript-Skills
+git clone https://github.com/Alearian/WrmScript-Skills.git
+cd WrmScript-Skills
 .\install.ps1
 ```
 
@@ -58,7 +57,9 @@ Restart Claude Code. Skills load automatically.
 
 ### Install for other tools
 
-Run from inside the cloned repo, from your project directory:
+`wrm-data-builder` has adapters for Cursor, GitHub Copilot and Windsurf. `wrm-tool` is a Claude Code skill only.
+
+Run the installer from your project directory, or name that directory with `--project-dir <path>` (`-ProjectDir <path>` in PowerShell):
 
 | Tool | macOS/Linux | Windows |
 |---|---|---|
@@ -73,13 +74,13 @@ Run from inside the cloned repo, from your project directory:
 bash install.sh --skill wrm-data-builder               # macOS/Linux
 .\install.ps1 -Skill wrm-data-builder                  # Windows
 
-bash install.sh --skill wrm-tool --tool cursor         # wrm-tool for Cursor only
-.\install.ps1 -Skill wrm-tool -Tool cursor
+bash install.sh --skill wrm-data-builder --tool cursor # wrm-data-builder for Cursor only
+.\install.ps1 -Skill wrm-data-builder -Tool cursor
 ```
 
 ### Any other tool (Zed, Aider, Continue, custom system prompt)
 
-Copy the contents of `{skill-name}/adapters/generic.md` into your tool's system prompt or custom instructions field.
+Copy the contents of `wrm-data-builder/adapters/generic.md` into your tool's system prompt or custom instructions field.
 
 ---
 
@@ -99,7 +100,7 @@ Trigger by name or naturally:
 ```
 /wrm-tool
 ```
-> *"Create a new WRM project called RevCamp with AUTH and FILEHANDLING"*
+> *"Create a new WRM project called BookingApp with AUTH and FILEHANDLING"*
 > *"Update my .wrm script to add GraphQL support"*
 > *"Why isn't my wrm build finding my models?"*
 > *"Deploy my project to Azure Container Apps"*
@@ -143,16 +144,16 @@ wrm-data-builder/
 
 ## Requirements
 
-- [WormScript (WRM)](https://github.com/Alearian/WormScript) — `dotnet tool install --global Wrm`
+- [WormScript (WRM)](https://www.nuget.org/packages/Wrm) — `dotnet tool install --global Wrm`
 - PostgreSQL 13+
-- .NET 9.0 SDK (for generated projects)
+- .NET 11 SDK (for the tool and for generated projects)
 
 ---
 
 ## Issues and contributions
 
-- Skill issues / feature requests: [github.com/Alearian/WormScript-Skills/issues](https://github.com/Alearian/WormScript-Skills/issues)
-- WRM tool issues: [github.com/Alearian/WormScript/issues](https://github.com/Alearian/WormScript/issues)
+- Skill issues / feature requests: [github.com/Alearian/WrmScript-Skills/issues](https://github.com/Alearian/WrmScript-Skills/issues)
+- WRM tool: [wrm.furnissdesign.co.uk](https://wrm.furnissdesign.co.uk) and [NuGet](https://www.nuget.org/packages/Wrm). Report tool problems on the skills issue page above.
 
 ---
 

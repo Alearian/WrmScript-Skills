@@ -10,16 +10,14 @@ description: Operate WormScript (WRM) to create and build projects — .wrm scri
 
 This skill covers everything needed to create, configure, build, and deploy a WRM project. It operates the `wrm` CLI and writes `.wrm` build scripts.
 
-**This skill is user-facing.** It does not document WRM internals or how the tool itself is built — for that, see the `wrm-development` skill.
+**This skill is for people who use WRM.** It matches WRM 3.11.1 and does not cover how the tool itself is built.
 
 | Need | Skill |
 |------|-------|
 | Build a project as a user (this skill) | `wrm-tool` |
 | Design a PostgreSQL schema for WRM | `wrm-data-builder` |
-| Modify WRM source code itself | `wrm-development` |
-| Publish WRM to NuGet / release skills | `wrm-release` |
 
-**Tool**: `wrm` (installed via `dotnet tool install --global Wrm`)
+**Tool**: `wrm` (installed via `dotnet tool install --global Wrm`; needs the .NET 11 SDK)
 
 Reference files:
 - [COMMAND_REFERENCE.md](COMMAND_REFERENCE.md) — Complete `.wrm` script syntax
@@ -35,8 +33,7 @@ Reference files:
 - User wants to write or edit a `.wrm` build script
 - User wants to regenerate models, API, or components from an existing database
 - User wants to add a feature (AUTH, GRAPHQL, MCP, etc.) to an existing project
-- User wants to build Docker images or deploy to Azure
-- User wants to use `STAGE` to re-run just one part of the build
+- User wants to run the result, build Docker images, or deploy to Azure or AWS
 
 ---
 
@@ -46,14 +43,14 @@ Reference files:
 
 Ask the user about:
 
-1. **Project name** — PascalCase, no spaces or underscores (e.g. `MyProject`, `RevCamp`, `ITMS`)
+1. **Project name** — PascalCase, no spaces or underscores (e.g. `MyProject`, `BookingApp`)
 2. **What the application does** — to recommend the right features
 3. **Database situation** — see [Step 3](#step-3-handle-the-database-schema)
 4. **Features needed** — see [Feature Selection Guide](#feature-selection-guide) and [FEATURES.md](FEATURES.md)
-5. **Frontend type** — React or CoreUI?
+5. **Frontend type** — React, CoreUI or TailComplete?
 6. **Database connection** — host, port, database name, credentials
 7. **Delete strategy** — soft delete (recommended) or hard delete?
-8. **Deployment target** — local, Docker, Azure Container Apps, Azure Functions?
+8. **Deployment target** — local, Docker, Azure Container Apps, Azure Functions, AWS?
 
 ---
 
@@ -104,7 +101,7 @@ Then invoke `/wrm-data-builder` (or ask the user to do so). Once the SQL is prod
 
 ### Step 4: Write the `.wrm` Build Script
 
-See [COMMAND_REFERENCE.md](COMMAND_REFERENCE.md) for full syntax.
+See [COMMAND_REFERENCE.md](COMMAND_REFERENCE.md) for full syntax. Write keywords in capitals and end every command with `;`.
 
 **With DATABASE RUN** (Scenarios B and C):
 ```wrm
@@ -162,7 +159,8 @@ After build completes tell the user:
 - What was generated (models, controllers, components)
 - How to run the API: `wrm run` (from the project root)
 - Swagger URL: `http://localhost:<HTTP_PORT>/swagger/` (the web app's API Docs item opens the same address)
-- Any next steps (run database migrations, configure secrets, etc.)
+- With `FEATURE AUTH`: how to sign in the first time (see [First sign-in and secrets](#first-sign-in-and-secrets))
+- Any next steps (seed data, deployment, etc.)
 
 ---
 
@@ -179,6 +177,8 @@ wrm run mcp [<script>]        # MCP service
 
 The script must contain **exactly one** `CREATE API SERVICE` (for `wrm run` / `wrm run api`) or **exactly one** `CREATE MCP SERVICE` (for `wrm run mcp`). Each of `CREATE API SERVICE`, `CREATE API CONTROLLERS`, `CREATE MCP SERVICE`, `CREATE MCP CONTROLLERS` may appear at most once. The CLI shells out to `dotnet run` against the project's csproj.
 
+> ⚠️ **`wrm run`, `wrm deploy` and most `wrm list` modes read the script first, and reading it touches the database.** They create missing feature tables and execute the script's `DATABASE RUN` and `DATABASE SEED` files. If `CREATE PROJECT` contains `SCHEMA <name> DROP`, they **drop that schema too**. Take `DROP` out of the script as soon as the reset build is done. `wrm test connection`, `wrm database`, `wrm list connection` and `wrm list features` do not do this.
+
 ---
 
 ### Step 8: Deploy
@@ -191,10 +191,11 @@ wrm deploy docker                # full local Docker stack (API + DB)
 wrm deploy docker-api            # API container only
 wrm deploy docker-mcp            # MCP service container
 wrm deploy docker-cloudflare     # Docker image with Cloudflare tunnel
+wrm deploy docker-single         # web app, API and PostgreSQL in one container
 wrm deploy dotnet                # plain dotnet publish (self-contained binaries)
 ```
 
-Errors clearly when the requested `publish-<target>.ps1` is not found in the project's `Development/` folder.
+Errors clearly when the requested `publish-<target>.ps1` is not found in the solution's `Development/` folder.
 
 ---
 
@@ -206,7 +207,16 @@ Before telling the user a new or rebuilt project works, open it and check these.
 2. **File uploads** (FILEHANDLING). Upload a profile picture and an attachment. Uploads go through `Documents:VirusScanner`: empty means the Windows Defender command line on Windows and **no scan** on Linux (Docker); set `CLAMAV`/`COMMAND` with `VirusExe`/`VirusArgs` for a real scanner, or `NONE`. Files live under `/app/data` in the container, on the `<project>-api-data` volume.
 3. **Every generated page is in the sidebar** under "Data tables", and a table added after the first build is visible to Admin (its permissions are granted to the seeded roles on the next build).
 
-Existing projects built before a worm fix keep their old copies of worm's feature files (Security, Entities, Config…) unless the build uses `CREATE API SERVICE OVERWRITE`. OVERWRITE keeps the secrets already in the `.env.*` files.
+Projects built with an older WRM keep their old copies of WRM's own files (Security, Entities, Config…) unless the build uses `CREATE API SERVICE OVERWRITE`. The same goes for MCP and RPC: use `OVERWRITE` on both `SERVICE` and `CONTROLLERS`. OVERWRITE keeps the secrets already in the `.env.*` files. The steps for moving a project to 3.11.1 are in the changelog on the [NuGet page](https://www.nuget.org/packages/Wrm).
+
+### First sign-in and secrets
+
+With `FEATURE AUTH`:
+
+- **Secrets file.** The build writes `.env.<projectname>` in the solution folder. It holds the first administrator's password (`SYSTEM_ADMIN_INITIAL_PASSWORD`) and the JWT signing key, both random for each project. Git ignores it. Never commit it or paste its contents into chat.
+- **First administrator.** `systemadmin@example.com`, or `superadmin@example.com` with `FEATURE ORGANISATIONS`. Tell the user to change the password after signing in.
+- **Registration is off.** `POST /api/auth/register` answers 403 until `AllowRegistration` is `true` in `appsettings.json`.
+- **MCP and RPC need sign-in too.** Both take the API's bearer token over HTTP and check the same permissions. A STDIO MCP server has no sign-in, because it runs as the local user.
 
 ---
 
@@ -226,10 +236,13 @@ See [FEATURES.md](FEATURES.md) for full details on what each feature creates.
 | Sign in with LinkedIn (OIDC) | `FEATURE LINKEDIN` (auto-includes AUTH → BASE + USERS) |
 | In-app AI chatbot widget | `FEATURE CHATBOT` (standalone; server-side proxy to an MCP/AI service) |
 | Redis caching | `FEATURE REDIS '<conn>'` (the connection string is optional; the legacy `REDIS '<conn>'` subcommand was removed) |
-| RPC-JSON command execution | `FEATURE RPC` |
+| JSON-RPC 2.0 service | `CREATE RPC SERVICE CONTROLLERS;` (top-level command; `FEATURE RPC` is accepted but generates nothing) |
 | AI / Model Context Protocol integration | `CREATE MCP SERVICE;` (top-level command — **not** a `FEATURE`) |
 | RabbitMQ publishing | `FEATURE RABBITMQ '<conn>'` (per-table `PUBLISH=RABBITMQ` picks which entities publish) |
 | Direct messages, conversations, notifications | `FEATURE MESSAGING` (auto-includes BASE + USERS + AUTH) |
+| Checklists, inspections, surveys, user-defined forms | `FEATURE FORMS` (auto-includes BASE + USERS + AUTH) |
+| Subscription tiers / user subscriptions | `FEATURE SUBSCRIBERS` (auto-includes BASE + USERS + AUTH) |
+| Several applications sharing one service | `FEATURE MULTIAPP` (auto-includes AUTH → BASE + USERS) |
 | External-system connections / entity mappings | `FEATURE INTEGRATIONS` (auto-includes BASE) |
 | Hand-written endpoints on every entity | `FEATURE ADDITIONAL` (or the `ADDCONTROLLER` annotation for one table) |
 | Azure deployment | `CREATE AZURE CONTAINER ... ;` / `CREATE AZURE FUNCTIONS ... ;` (top-level commands — **not** features) |
@@ -245,6 +258,7 @@ INTEGRATIONS ─► BASE
 USERS ────────► BASE
 MESSAGING ────► AUTH ─► USERS ─► BASE
 SUBSCRIBERS ──► AUTH ─► USERS ─► BASE
+FORMS ────────► AUTH ─► USERS ─► BASE
 MULTIAPP ─────► AUTH ─► USERS ─► BASE
 SOFT DELETE ──► BASE
 LINKEDIN ─► AUTH ─► USERS ─► BASE
@@ -260,7 +274,8 @@ GRAPHQL / ADDITIONAL / RPC / REDIS / RABBITMQ / HARD DELETE / SWAGGER  (standalo
 - "GraphQL" → `FEATURE GRAPHQL`
 - "sign in with LinkedIn", "LinkedIn login", "social login" → `FEATURE LINKEDIN`
 - "AI assistant", "chatbot", "chat widget" → `FEATURE CHATBOT`
-- "Redis" / "caching" → `REDIS 'host:port'` CREATE PROJECT subcommand
+- "Redis" / "caching" → `FEATURE REDIS 'host:port'`
+- "forms", "checklists", "surveys" → `FEATURE FORMS`
 - "AI tools", "MCP", "Model Context Protocol" → `CREATE MCP SERVICE;` (NOT a feature)
 - "Azure" / "deploy to Azure" → `CREATE AZURE CONTAINER ...` (NOT a feature)
 - Most real-world apps need at least `FEATURE AUTH`
@@ -268,6 +283,8 @@ GRAPHQL / ADDITIONAL / RPC / REDIS / RABBITMQ / HARD DELETE / SWAGGER  (standalo
 ---
 
 ## Delete Strategy
+
+Hard delete is the default when the script names neither. Do not write both.
 
 | Strategy | When | Command |
 |---|---|---|
@@ -281,12 +298,16 @@ GRAPHQL / ADDITIONAL / RPC / REDIS / RABBITMQ / HARD DELETE / SWAGGER  (standalo
 | Type | When to Use | Syntax |
 |---|---|---|
 | **Standard** | Single table, normal CRUD | Auto-created by `CREATE MODELS` |
-| **Flat** | Read-only denormalised join across tables | `CREATE MODEL FLAT <Name> FROM <table> WITH\|HAVING <subtables>` |
-| **Tree** | Hierarchical parent-child with nested objects | `CREATE MODEL TREE <Name> FROM <table> WITH\|HAVING <subtables>` |
+| **Flat** | Read-only denormalised join across tables | `CREATE MODEL FLAT <Name> FROM <table> WHERE\|WITH <subtables>` |
+| **Tree**, child holds the foreign key | Parent with a list of children | `CREATE MODEL TREE <Name> FROM <table> WHERE\|WITH <subtables>` |
+| **Tree**, parent holds the foreign key | Parent with the referenced record nested inside | `CREATE MODEL TREE <Name> FROM <table> EXPANDING\|HAVING <subtables>` |
 
-- `WITH` — child refers to parent (child table has parent's FK)
-- `HAVING` / `HAS` — parent expands to children (parent's PK is in the child table)
-- `ALL` — automatically include every related table
+- `WITH` — every parent; children empty or null where there is no match
+- `WHERE` — only parents that have a match
+- `EXPANDING` — every parent; the nested record may be null
+- `HAVING` — only parents whose reference is set
+
+Name each sub-table. `ALL` is not accepted.
 
 Must appear **after** `CREATE MODELS` in the script.
 
@@ -298,6 +319,7 @@ Must appear **after** `CREATE MODELS` in the script.
 |---|---|
 | `react` | Modern React components |
 | `coreui` | Bootstrap-based admin dashboard (CoreUI) |
+| `tailcomplete` | Complete React/Tailwind admin site, downloaded from npm. Written in the script: `CREATE WEBSITE TAILCOMPLETE` for the app, then `CREATE COMPONENTS TAILCOMPLETE` for the page per table |
 
 Custom templates: `CREATE COMPONENTS USER TEMPLATES "<path>" PATH "<path>"`
 
@@ -311,6 +333,18 @@ The build emits Docker assets at the **solution root**: `Development/Docker/` (`
 wrm deploy docker
 ```
 This runs the API project's `make-devcert.ps1` then the solution-root `publish-docker.ps1`. To run the raw compose stack manually instead: `cd Development && docker compose -f Docker/docker-compose.yml up`.
+
+### Docker (one container)
+Runs the web app (nginx), the API and PostgreSQL in a single container, for one machine. Needs a WRM version later than 3.11.0.
+```bash
+wrm deploy docker-single
+```
+Or run `Development\publish-docker-single.ps1` directly.
+
+- **When it is generated:** only for a PostgreSQL project with a web project that has an `nginx.conf`, and with no MCP, RPC, subscriber or worker service, Redis or RabbitMQ. When the files are left out, `wrm build -v` says why.
+- **First run:** creates `Development/.env.single` (not in git) and copies in the development database. Its container is found by its port; to name it, run the script with `-SeedFrom <container>`.
+- **Later runs:** rebuild the app and keep the container's data. Schema changes are **not** copied in; apply them to the container's database yourself.
+- **Ports:** set `WEB_PORT` (default 8084) and `API_HTTP_PORT` in `.env.single`, then run it again. The API port is the same one the other Docker setups use, so stop those first or change it.
 
 ### Azure Container Apps
 ```wrm
@@ -335,30 +369,23 @@ See [COMMAND_REFERENCE.md — CREATE AZURE](COMMAND_REFERENCE.md#create-azure) f
 
 ---
 
-## Re-running Part of a Build (STAGE)
+## Re-running Part of a Build
 
-Use `STAGE` to skip directly to a build phase on an already-partially-built project:
+Leave out the commands you don't need. Each command reads the schema itself when it has to, so a script can hold `CREATE PROJECT` and one other command. Keep the same `FEATURE` lines as the main script:
 
 ```wrm
--- Regenerate only the web components against an existing API
-CREATE PROJECT RevCamp
+-- .wrm/BookingAppUI.wrm: regenerate only the web components
+CREATE PROJECT BookingApp
     FEATURE SWAGGER
     FEATURE SOFT DELETE
-    CONNECTION POSTGRES 'Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=RevCamp'
-    HTTP 5010 HTTPS 5011
+    CONNECTION POSTGRES 'Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=BookingApp'
+    HTTP 5000 HTTPS 5001
     FEATURE AUTH;
 
-SET STAGE API;
 CREATE COMPONENTS COREUI OVERWRITE;
 ```
 
-| Stage | Skips to |
-|---|---|
-| `READY` | Start |
-| `DATA` | After database |
-| `PROJECT` | After project config |
-| `MODELS` | After models created |
-| `API` | After API created |
+Run it with `wrm build BookingAppUI`.
 
 ---
 
@@ -369,8 +396,8 @@ CREATE COMPONENTS COREUI OVERWRITE;
 | Full build from scratch | `CREATE MODELS; CREATE API CONTROLLERS SERVICE; CREATE COMPONENTS REACT;` |
 | Regenerate everything cleanly | Add `OVERWRITE CLEAR` to CREATE API and CREATE COMPONENTS |
 | Multiple SQL scripts | Multiple `DATABASE RUN` commands (one per file) |
-| Skip to component generation | `SET STAGE API; CREATE COMPONENTS COREUI OVERWRITE;` |
-| Add a flat/tree model | `CREATE MODEL FLAT <Name> FROM <table> HAVING <subtables>;` after `CREATE MODELS` |
+| Regenerate components only | A second script with `CREATE PROJECT …;` and `CREATE COMPONENTS COREUI OVERWRITE;` |
+| Add a flat/tree model | `CREATE MODEL FLAT <Name> FROM <table> WITH <subtables>;` after `CREATE MODELS` |
 | Custom frontend templates | `CREATE COMPONENTS USER TEMPLATES "<path>" PATH "<path>"` |
 
 ---
@@ -386,29 +413,11 @@ CREATE COMPONENTS COREUI OVERWRITE;
 - Will this be multi-tenant? → ORGANISATIONS
 - Do you need file upload/attachment support? → FILEHANDLING
 - Soft delete or hard delete?
-- React or CoreUI frontend?
+- React, CoreUI or TailComplete frontend?
 - Database connection details (host, port, database name, credentials)?
 
 ### Ask for advanced use cases
 - Flat or tree composite models needed?
-- Deploying to Docker, Azure Container Apps, or Azure Functions?
+- Deploying to Docker, Azure Container Apps, Azure Functions, or AWS?
 - Custom frontend templates?
-- Re-running only part of the build (STAGE)?
-
----
-
-## For Developers Modifying WRM Itself
-
-This skill is for **end users**. If you need to modify the `wrm` tool itself — add features, fix bugs, change templates, add a new database engine — switch to the [`wrm-development` skill](../../wrm-development/SKILL.md). It covers:
-
-- Source code architecture and key files
-- Building/testing WRM locally vs using the released NuGet
-- Code patterns for adding writers, features, commands, engines
-- Template engine internals
-- Service layer (caching, publishers, notifiers)
-- Docker file gating logic
-- Common pitfalls
-
-The project's [`CLAUDE.md`](../../../WRM/WormScript/CLAUDE.md) is a high-level summary that links into `wrm-development` for detailed internals.
-
-To **release** WRM updates or skill updates, see the [`wrm-release` skill](../../WrmScript-Release/SKILL.md).
+- Re-running only part of the build?

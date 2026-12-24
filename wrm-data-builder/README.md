@@ -1,6 +1,6 @@
 # WRM Data Builder — AI Skill
 
-Design PostgreSQL schemas that are fully compatible with [WormScript (WRM)](https://github.com/Alearian/WormScript) — the code scaffolding tool that generates complete .NET APIs, Dapper repositories, and React components from your database schema.
+Design PostgreSQL schemas that are fully compatible with [WormScript (WRM)](https://www.nuget.org/packages/Wrm) — the code scaffolding tool that generates complete .NET APIs, Dapper repositories, and React components from your database schema.
 
 This skill gives your AI assistant expert knowledge of WRM's annotation system, naming conventions, feature architecture, and SQL patterns so it can produce schema files ready to drop straight into a `.wrm` project.
 
@@ -12,12 +12,12 @@ Supports **Claude Code**, **Cursor**, **GitHub Copilot**, **Windsurf**, and any 
 
 When active, your AI will:
 
-- **Assess your requirements** and recommend the right WRM features (AUTH, ORGANISATIONS, USERS, FILEHANDLING, MESSAGING, SUBSCRIBERS, INTEGRATIONS, etc.)
+- **Assess your requirements** and recommend the right WRM features (AUTH, ORGANISATIONS, USERS, FILEHANDLING, MESSAGING, FORMS, SUBSCRIBERS, INTEGRATIONS, etc.)
 - **Detect schema conflicts** — if you define a column that WRM's feature system already provides (e.g. `created_at` from BASE), it asks you how to resolve it rather than silently overwriting
-- **Classify every table** automatically — applying `ENUM` for small reference tables, `PAGED` for high-volume data, `EVENT` for audit logs, `ATTACHMENTS` where files are needed, etc.
+- **Classify every table** automatically — applying `ENUM` for small reference tables, `PAGED` for high-volume data, `EVENT, READONLY` for audit logs, `HISTORY` where old versions matter, `ATTACHMENTS` where files are needed, etc.
 - **Annotate columns** — adds `##` FindBy comments on FK and lookup columns, `NAME` on display fields, `HIDE` on sensitive fields
 - **Enforce WRM column order** — PK first, then LIKE clauses, then FKs, then remaining columns
-- **Enforce public schema** — corrects any non-`base.*` schema prefixes and explains why, with a link to request multi-schema support
+- **Keep tables in one schema** — removes any non-`base.*` schema prefixes and explains why
 - **Output annotated SQL** plus a ready-to-paste `.wrm` build script snippet with `DATABASE RUN` commands
 
 ---
@@ -28,15 +28,15 @@ When active, your AI will:
 
 **macOS / Linux:**
 ```bash
-git clone https://github.com/Alearian/WormScript-Skills.git
-cd WormScript-Skills
+git clone https://github.com/Alearian/WrmScript-Skills.git
+cd WrmScript-Skills
 bash install.sh
 ```
 
 **Windows (PowerShell):**
 ```powershell
-git clone https://github.com/Alearian/WormScript-Skills.git
-cd WormScript-Skills
+git clone https://github.com/Alearian/WrmScript-Skills.git
+cd WrmScript-Skills
 .\install.ps1
 ```
 
@@ -133,7 +133,6 @@ INSERT INTO booking_statuses (status_code, status_name, display_order) VALUES
 CREATE TABLE bookings (
     booking_id          INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     LIKE base.tracking  INCLUDING DEFAULTS INCLUDING CONSTRAINTS,
-    organisation_id     INTEGER NOT NULL REFERENCES organisations(organisation_id),
     booking_status_id   INTEGER NOT NULL REFERENCES booking_statuses(booking_status_id),
     member_id           INTEGER NOT NULL REFERENCES members(member_id),
     facility_id         INTEGER NOT NULL REFERENCES facilities(facility_id),
@@ -143,13 +142,14 @@ CREATE TABLE bookings (
     notes               TEXT
 );
 COMMENT ON TABLE bookings IS 'PAGED, ATTACHMENTS';
-COMMENT ON COLUMN bookings.organisation_id IS '##&organisation_id';
+COMMENT ON COLUMN bookings.organisation_id IS '##';
 COMMENT ON COLUMN bookings.booking_status_id IS '##';
-COMMENT ON COLUMN bookings.member_id IS '##';
+COMMENT ON COLUMN bookings.member_id IS '##&organisation_id';
 COMMENT ON COLUMN bookings.facility_id IS '##';
-COMMENT ON COLUMN bookings.booking_ref IS '##';
-COMMENT ON COLUMN bookings.booking_ref IS 'NAME';
+COMMENT ON COLUMN bookings.booking_ref IS '##, NAME';
 ```
+
+`organisation_id` comes from `LIKE base.tracking`, because the project uses `FEATURE ORGANISATIONS`.
 
 ...plus a `.wrm` snippet:
 
@@ -157,7 +157,8 @@ COMMENT ON COLUMN bookings.booking_ref IS 'NAME';
 CREATE PROJECT SportsCentre
     FEATURE SWAGGER
     FEATURE SOFT DELETE
-    FEATURE AUTH
+    FEATURE ORGANISATIONS
+    FEATURE FILEHANDLING
     CONNECTION POSTGRES 'Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=SportsCentre';
 
 DATABASE RUN '.wrm/SportsCentre.sql';
@@ -165,7 +166,7 @@ DATABASE RUN '.wrm/SportsCentre.sql';
 CREATE TESTDATA IFEMPTY TESTCASES 10;
 CREATE MODELS;
 CREATE API CONTROLLERS SERVICE OVERWRITE;
-CREATE COMPONENTS;
+CREATE COMPONENTS REACT;
 ```
 
 ---
@@ -177,14 +178,15 @@ CREATE COMPONENTS;
 | `ENUM` | Read-only reference table. No tracking columns. Pre-seeded data. |
 | `PAGED` | API requires skip/take. Paginated components generated. |
 | `READONLY` | GET endpoints only. No create/update/delete. |
-| `EVENT` | Append-only audit log. No update/delete. |
+| `EVENT` | Event log table: no service layer. Use `EVENT, READONLY` to leave out the write endpoints too. |
+| `HISTORY` | Keeps every version of a row in `<table>_history` and adds `GET {id}/history`. |
 | `ATTACHMENTS` | File upload endpoints generated. Requires FILEHANDLING feature. |
 | `HIDE` | Table excluded from generated API entirely. |
 
 | Column comment | Effect |
 |---|---|
 | `##` | Generates `FindBy{Column}()` method and API endpoint. Apply to FKs and lookup keys. |
-| `##&field` | Scoped FindBy — filters by a second column (e.g. `##&organisation_id`). |
+| `##&field` | Scoped FindBy — filters by a second column (e.g. `##&organisation_id` on `member_id`). |
 | `NAME` | Primary display name. Used in dropdowns and labels. |
 | `HIDE` | Excluded from DTOs and API responses. |
 
@@ -194,20 +196,23 @@ CREATE COMPONENTS;
 
 | Feature | What it adds |
 |---|---|
-| `BASE` | Audit columns (created_at, updated_at, is_deleted) via base.tracking |
+| `BASE` | Audit columns via base.tracking, plus base.address, base.gps and base.event |
 | `ORGANISATIONS` | Multi-tenancy — organisation_types, organisations |
 | `USERS` | User accounts, profiles, groups, sessions |
 | `AUTH` | JWT auth, roles, permissions, RBAC |
 | `ENTITYCONFIG` | Key-value metadata and tagging on any entity |
 | `FILEHANDLING` | File attachments, folders, retention/availability policies |
-| `FORMS` | Dynamic form and field definitions |
-| `SUBSCRIPTIONS` | Subscription tiers and user subscriptions |
+| `FORMS` | User-defined forms, schedules and submissions |
+| `SUBSCRIBERS` | Subscription tiers and user subscriptions |
+| `MESSAGING` | Direct messages, conversations and notifications |
+| `INTEGRATIONS` | Connections to external systems and entity mappings |
+| `MULTIAPP` | Several applications sharing one service |
 
 ---
 
 ## Requirements
 
-- [WormScript (WRM)](https://github.com/Alearian/WormScript) — `dotnet tool install --global Wrm`
+- [WormScript (WRM)](https://www.nuget.org/packages/Wrm) — `dotnet tool install --global Wrm`
 - PostgreSQL 13+
 
 ---
@@ -215,5 +220,5 @@ CREATE COMPONENTS;
 ## Issues and feature requests
 
 Found a problem or want to suggest an improvement?
-- Skill issues: [github.com/Alearian/WormScript-Skills/issues](https://github.com/Alearian/WormScript-Skills/issues)
-- WRM tool issues: [github.com/Alearian/WormScript/issues](https://github.com/Alearian/WormScript/issues)
+- Skill issues: [github.com/Alearian/WrmScript-Skills/issues](https://github.com/Alearian/WrmScript-Skills/issues)
+- WRM tool: [wrm.furnissdesign.co.uk](https://wrm.furnissdesign.co.uk). Report tool problems on the skills issue page above.

@@ -1,38 +1,45 @@
-This skill allows your AI agent or tool to use WRM to build your RESTful Api, GraphQL, MCP or Web Components from your data schema.
+This skill lets your AI agent or tool use WRM to build a REST API, GraphQL, MCP and RPC services, and web components from your database schema.
 
 # WormScript (WRM)
 
-WRM Builds a 'ready-to-start' full-stack application based on your database schema. Just write your SQL tables, run a simple command, and get a complete .NET solution with RESTful APIs and React components generated for you. 
+**Stop writing boilerplate. Start building features.**
 
-WormScript is designed for rapid prototyping and development, allowing you to focus on your unique business logic instead of boilerplate code.
-With a simple command-line WRM generates clean, maintainable c# code for your API and web UI in minutes.
+**Website:** [wrm.furnissdesign.co.uk](https://wrm.furnissdesign.co.uk)
 
-Out of the box :
-- A ready-to-use multi-platform .NET solution based on YOUR DATABASE SCHEMA
-- A Data Project with Dapper repositories and models generated from your database schema. 
-- Add comments to your SQL tables and columns to control features such read-only tables, paged endpoints, and automatic finder methods.
-- An API Service Project with RESTful controllers for each table, including CRUD operations
-- Ready to-use swagger documentation generated from XML doc comments on the API controllers and models.
-- A variety of of ready-to-use Docker builds using PostgreSQL and useful powershell scripts for deployments
-- Optional features like soft deletes, multi-tenancy, GraphQL support, and more that can be enabled with simple configuration.
-- JWT-based authentication and authorization system with role-based access control and organization scoping - simply use the "FEATURE AUTH" script command
-- Example React components generated for each table, including forms, tables, cards, and dropdowns. Already wired up to the API.
+WormScript turns your database schema into a complete, ready-made prototype .NET application — API, data layer, and web UI — in minutes. No manual CRUD coding, no repetitive scaffolding. Just run a command and get a fully functional prototype you can deploy and extend.
 
+Perfect for:
+- **Rapid prototyping** — Go from schema to running API in under a minute
+- **MVP delivery** — Get a working full-stack app to validate your idea, then enhance it
+- **Internal tools** — Generate CRUD apps for internal workflows without the overhead
+- **Reducing handoff friction** — Designers and PMs can see a live interface while you focus on logic
 
-### _**Let me know what to work on next !!**__
-<br/>
+What you get out of the box:
+Reads your PostgreSQL or MySQL schema and generates:
+- **A Complete API** — A Multi-platform Service supporting RESTful controllers with CRUD operations, paging, filtering, and auto-generated Swagger documentation
+- **Clean data layer** — Type-safe Dapper repositories with automatic mapping between database and API (DTO) models
+- **Ready-to-use UI** — React components (forms, tables, cards, dropdowns) wired directly to your API
+- **Authentication & authorization** — Optional JWT-based role and organization-scoped access control
+- **Deployment-ready** — Docker Compose setup, PowerShell deployment scripts, and production configurations included. Run a script to create fully functioning Docker containers for your API, database, MCP Server, Redis and RabbitMQ. Add Cloudflare with a command.
+- **Easy customization** — Add SQL comments to tables to control behavior (soft/hard deletes, paging, visibility, custom finders)
+- **Advanced features** 
+  - CREATE an MCP service with a single command
+  - Add REDIS in in-memory caching with a simple TABLE COMMENT
+  - Publish changes to RabbitMQ with a single annotation on the table
+  - Add GraphQL endpoints with a single FEATURE toggle
+  - Add user-handling, file uploads, multi-tenancy hiearchical organisations, user-subscribers, event publishing with simple FEATURE toggles
 
----
 ## Basic Usage
 
 1. Initialize a new project with `wrm init MyProject React`.
 2. Edit the generated `.wrm/MyProject.wrm` with your connection string.
-3. Run `wrm build`.
-4. Sit back and watch your application-starter being generated!
+3. Add features  and SQL files as needed.  
+4. Run `wrm build`.
+5. Sit back and watch your application-starter being generated!
 
 ## Table of Contents
 
-- [Supported Technologies](#supported-technologies)
+
 - [Installation](#installation)
 - [Quick Start](#quick-start)
 - [Usage](#usage)
@@ -44,50 +51,14 @@ Out of the box :
 - [Configuration](#configuration)
 - [Database Support](#database-support)
 - [Examples](#examples)
-- [Contributing](#contributing)
+- [Supported Technologies](#supported-technologies)
 
-**Additional Documentation:**
+**Skill files:**
 - [SKILL.md](SKILL.md) — User workflow and step-by-step guide
-- [COMMAND_REFERENCE.md](COMMAND_REFERENCE.md) — Complete `.wrm` script syntax
-- [FEATURES.md](FEATURES.md) — Feature system details
-- [EXAMPLES.md](EXAMPLES.md) — Real-world build script patterns
+- [COMMAND_REFERENCE.md](COMMAND_REFERENCE.md) — Complete CLI and `.wrm` script syntax
+- [FEATURES.md](FEATURES.md) — Every feature: tables, generated code, dependencies
+- [EXAMPLES.md](EXAMPLES.md) — Worked build scripts
 - [SQL_CONVENTIONS.md](SQL_CONVENTIONS.md) — SQL conventions (defers to `wrm-data-builder`)
-
-**For developers modifying WRM itself:** see the [`wrm-development` skill](../../wrm-development/SKILL.md) for source code architecture, build/test workflows, and code patterns.
-
----
-
-### Future Features
-
-- SQL Server Support
-- Azure Cosmos DB Support
-- Vue.js Frontend Support
-- Angular Frontend Support
-- Enhanced Test Data Generation*
----
-
-## Supported Technologies
-
-### Backend
-- **.NET 9.0** - Core framework
-- **ASP.NET Core** - Web API
-- **Entity Framework Core** - Schema reading
-- **Dapper** - Generated CRUD operations with multi-mapping
-- **Serilog** - Logging
-
-### Frontend
-- **React** - Modern UI library
-- **React JSX** - Advanced component patterns
-- **CoreUI** - Bootstrap-based admin templates
-
-### Databases
-- **PostgreSQL** (primary, fully supported)
-- **MySQL** (future/untested)
-
-### Docker
-- **Docker** - Containerization of database + API
-- **Docker Compose** - Multi-container orchestration
-- **Docker for Cloudflare** - Production deployment configuration
 
 ---
 
@@ -166,15 +137,15 @@ Edit `.wrm/MyProject.wrm`:
 CREATE PROJECT MyProject
     CONNECTION POSTGRES 'Host=localhost:5432;Username=postgres;Password=postgres;Database=MyProject'
     FEATURE SWAGGER
-    FEATURE SOFT DELETE
+    FEATURE SOFT DELETE;
 
-DATABASE RUN '.wrm/MyProject.sql'
+DATABASE RUN '.wrm/MyProject.sql';
 
-CREATE TESTDATA IFEMPTY USECASES 10
-CREATE MODELS
-CREATE API CONTROLLERS
-CREATE API SERVICE
-CREATE COMPONENTS
+CREATE TESTDATA IFEMPTY USECASES 10;
+CREATE MODELS;
+CREATE API CONTROLLERS;
+CREATE API SERVICE;
+CREATE COMPONENTS REACT;
 ```
 
 ### 5. Build Your Project
@@ -191,18 +162,26 @@ Your application-starter is now generated!
 
 ### Commands
 
-`wrm <init|build|test|list|help> [options]`
+`wrm <init|build|run|deploy|test|list|database|help> [options]`
 
 - `init`    - Initialize a new project
 - `build`   - Build the project
+- `run`     - Run the generated API or MCP project
+- `deploy`  - Run one of the project's publish scripts
 - `test`    - Test database connectivity
 - `list`    - List project components for debugging
+- `database` - Check the project's database connection
+- `help`    - Show help
 
 #### `wrm init [ProjectName] [WebComponentType]`
 
-Creates a new WormScript project structure. A base set of components is created for each entity table in the required web framework form.
+Creates a new WormScript project structure (a `.wrm/` folder with starter `<ProjectName>.wrm` and `<ProjectName>.sql` scripts). A base set of components is created for each entity table in the required web framework form.
+
+`ProjectName` is optional — if omitted, the current folder name is used as the project name:
 
 ```bash
+wrm init                      # uses the current folder name as the project name
+wrm init MyProject            # explicit project name
 wrm init MyProject react      # React components
 wrm init MyProject coreui     # CoreUI components
 ```
@@ -214,6 +193,28 @@ Executes the .wrm script and generates all code.
 ```bash
 wrm build
 ```
+
+If the `.wrm` folder holds more than one script, name the one to use: `wrm build MyProject`.
+
+#### `wrm run [api|mcp] [script]`
+
+Runs the generated API (the default) or MCP project.
+
+```bash
+wrm run
+wrm run mcp
+```
+
+#### `wrm deploy [target]`
+
+Runs `publish-<target>.ps1` from the solution's `Development/` folder. The default is `docker`; others are `docker-api`, `docker-mcp`, `docker-cloudflare`, `docker-single` and `dotnet`.
+
+```bash
+wrm deploy
+wrm deploy docker-single
+```
+
+> ⚠️ `wrm run`, `wrm deploy` and most `wrm list` options read the script first, and with it run the feature scripts, `DATABASE RUN` and `DATABASE SEED`. If the script has `SCHEMA <name> DROP`, they drop that schema too. `wrm list features`, `wrm list connection` and `wrm test connection` stop before any of that.
 
 #### `wrm test connection`
 
@@ -234,6 +235,7 @@ Options:
 - `TEMPLATES` - Available templates
 - `TABLES` - Database tables
 - `FEATURES` - Enabled features
+- `SCRIPTS` - The `.wrm` scripts in the project
 - `CONFIG` - Configuration settings
 - `CONNECTION` - Database connection info (masked)
 
@@ -244,7 +246,7 @@ wrm list features
 
 #### `wrm database`
 
-Shows database information and connection details.
+Opens the script's database connection to check it, and shows the database type.
 
 ```bash
 wrm database
@@ -264,7 +266,7 @@ wrm help build
 
 ### WRM Script Syntax
 
-WormScript uses a simple, declarative syntax:
+WormScript uses a simple, declarative syntax. Keywords are written in capitals, and every `CREATE` command ends with a semicolon:
 
 #### Basic Structure
 
@@ -274,16 +276,16 @@ WormScript uses a simple, declarative syntax:
 CREATE PROJECT ProjectName
     CONNECTION POSTGRES 'Host=localhost;Database=mydb;Username=user;Password=pass'
     FEATURE SWAGGER              -- Enable Swagger docs
-    FEATURE SOFT DELETE          -- Use soft delete (is_deleted column)
-    -- FEATURE HARD DELETE   -- Alternative: permanent deletion
+    FEATURE SOFT DELETE;         -- Use soft delete (is_deleted column)
+    -- FEATURE HARD DELETE       -- Alternative: permanent deletion (the default)
 
-DATABASE RUN '.wrm/schema.sql'
+DATABASE RUN '.wrm/schema.sql';
 
-CREATE MODELS               -- Generate model classes
-CREATE API CONTROLLERS      -- Generate API controllers
-CREATE API SERVICE          -- Generate microservice code
-CREATE COMPONENTS           -- Generate web components
-CREATE TESTDATA IFEMPTY USECASES 10  -- Generate test data
+CREATE MODELS;              -- Generate model classes
+CREATE API CONTROLLERS;     -- Generate API controllers
+CREATE API SERVICE;         -- Generate microservice code
+CREATE COMPONENTS REACT;          -- Generate web components
+CREATE TESTDATA IFEMPTY USECASES 10; -- Generate test data
 ```
 
 #### Commands
@@ -291,16 +293,24 @@ CREATE TESTDATA IFEMPTY USECASES 10  -- Generate test data
 | Command | Description |
 |---------|-------------|
 | `CREATE PROJECT <name>` | Initialize project configuration (required first) |
-| `DATABASE RUN '<filepath>'` | Execute SQL script to create/update schema |
+| `DATABASE RUN '<filepath>'` | Execute SQL script during schema creation phase (before code generation) |
+| `DATABASE SEED '<filepath>'` | Execute seed script AFTER schema and code generation (for reference data, no conflicts) |
 | `CREATE MODELS` | Generate C# model classes from database tables |
-| `CREATE MODEL <tablename>` | Generate single model |
-| `CREATE API SERVICE` | Generate all API controllers |
-| `CREATE COMPONENTS` | Generate web UI components |
+| `CREATE API SERVICE` | Generate the API project (`{Name}Api/`) |
+| `CREATE API CONTROLLERS` | Generate a controller for each table |
+| `CREATE MCP SERVICE` | Generate Model Context Protocol (MCP) server project |
+| `CREATE RPC SERVICE` | Generate JSON-RPC 2.0 server project (`{Name}Rpc/`) with `POST /rpc/{entity}` endpoints |
+| `CREATE RABBITMQ SERVICE` / `CREATE RABBITMQ SUBSCRIBERS` | Generate the RabbitMQ subscriber project / per-entity consumer classes (requires `FEATURE RABBITMQ`) |
+| `CREATE SERVICE WORKER` | Generate a standalone Worker Service project (`{Name}Worker/`) — bare `BackgroundService`, no HTTP surface |
+| `CREATE WEBSITE <REACT\|COREUI\|TAILCOMPLETE>` | Scaffold the whole-app web project shell (one-time; per-entity components then come from `CREATE COMPONENTS`) |
+| `CREATE COMPONENTS <REACT\|COREUI\|TAILCOMPLETE>` | Generate per-entity web UI components |
+| `CREATE AZURE CONTAINER` / `CREATE AZURE FUNCTIONS` | Generate Azure deployment artifacts (Bicep, GitHub Actions) |
+| `CREATE AWS CONTAINER` | Generate AWS ECS Fargate deployment artifacts (CloudFormation, GitHub Actions, ECR/RDS) |
 | `CREATE LOOKUP ON '<table>' BY '<fields>'` | Generate lookup/finder methods (see [CREATE LOOKUP](#create-lookup)) |
-| `CREATE MODEL FLAT <name> FROM <table> WITH/HAVING <subtables>` | Generate flat (joined) model |
-| `CREATE MODEL TREE <name> FROM <table> WITH/HAVING <subtables>` | Generate tree (hierarchical) model |
-| `CREATE TESTDATA [options]` | Generate test data |
-| `CREATE TESTTABLE [name]` | Create test table with all data types |
+| `CREATE MODEL FLAT <name> FROM <t> WHERE\|WITH (<tables>)` | Generate a flat (horizontally joined) read model |
+| `CREATE MODEL TREE <name> FROM <t> WHERE\|WITH\|EXPANDING\|HAVING (<tables>)` | Generate a hierarchical (nested) read model |
+| `CREATE TESTDATA [IFEMPTY] [USECASES <n>]` | Add random rows to your own tables |
+| `CREATE TESTTABLE [name]` | Create a table with one column of each data type; goes before `CREATE MODELS` |
 
 
 #### Connection Strings
@@ -323,8 +333,8 @@ Two commands execute SQL scripts at different stages:
 - Use when: Tables need to exist before code generation
 
 ```wrm
-DATABASE RUN '.wrm/MyProject.sql'           -- Main schema
-DATABASE RUN 'sql/custom-functions.sql'    -- Database functions
+DATABASE RUN '.wrm/MyProject.sql';          -- Main schema
+DATABASE RUN 'sql/custom-functions.sql';   -- Database functions
 ```
 
 **DATABASE SEED** — Executes at the very end (after everything is built):
@@ -333,12 +343,88 @@ DATABASE RUN 'sql/custom-functions.sql'    -- Database functions
 - Use when: Data should be inserted after the schema is complete to avoid conflicts with WRM-generated seed data
 
 ```wrm
-DATABASE SEED 'sql/seed-enums.sql'         -- Populate ENUM tables
-DATABASE SEED 'sql/seed-organisations.sql' -- Create default organisations
-DATABASE SEED 'sql/seed-roles.sql'         -- Seed default roles/permissions
+DATABASE SEED 'sql/seed-enums.sql';        -- Populate ENUM tables
+DATABASE SEED 'sql/seed-organisations.sql'; -- Create default organisations
+DATABASE SEED 'sql/seed-roles.sql';        -- Seed default roles/permissions
 ```
 
-**Key difference:** Use `DATABASE SEED` to avoid conflicts when features (like `AUTH` or `ORGANISATIONS`) also seed data. This is why `DATABASE SEED` conflicts were fixed in v3.3.4.
+**Key difference:** Use `DATABASE SEED` to avoid conflicts when features (like `AUTH` or `ORGANISATIONS`) also seed data.
+
+---
+
+### Composite Models — FLAT and TREE
+
+Composite models join two or more tables and generate a read-only API endpoint with a flattened or nested JSON structure.
+
+#### FLAT models
+
+Produce a horizontally joined result set — one row per child match (Cartesian expansion).
+
+```wrm
+-- INNER JOIN: only parents that have a matching child
+CREATE MODEL FLAT UserSubmissions FROM submissions WHERE (users);
+
+-- LEFT JOIN: all parents, null columns if no child match
+CREATE MODEL FLAT EventDetails FROM events WITH (locations);
+```
+
+Generated JSON (FLAT):
+```json
+[
+  { "submissionId": 1, "submissionTitle": "My Entry", "userId": 3, "userName": "Alice", "email": "alice@example.com" }
+]
+```
+
+#### TREE models — child collections
+
+Produce a hierarchical result with `List<ChildDto>` properties.
+
+```wrm
+-- LEFT JOIN: all parents, empty list if no children
+CREATE MODEL TREE UserWithSubmissions FROM users WITH (submissions);
+```
+
+Generated JSON (TREE WITH):
+```json
+[
+  { "userId": 1, "userName": "Alice", "submissions": [
+      { "submissionId": 1, "submissionTitle": "My Entry" }
+  ]}
+]
+```
+
+#### TREE models — FK expansion
+
+`EXPANDING` and `HAVING` replace a foreign key column on the parent with a full nested object.
+
+```wrm
+-- Replace location_id on events with a full LocationDto object
+CREATE MODEL TREE EventWithLocation FROM events EXPANDING (locations);
+
+-- Expand multiple FK references in one model
+CREATE MODEL TREE SubmissionExpanded FROM submissions EXPANDING (users, events);
+```
+
+Generated JSON (TREE EXPANDING):
+```json
+[
+  {
+    "submissionId": 1,
+    "submissionTitle": "My Entry",
+    "user": { "userId": 3, "userName": "Alice" },
+    "event": { "eventId": 2, "eventName": "Hackathon 2026" }
+  }
+]
+```
+
+#### Join variant summary
+
+| Variant | JOIN type | Result |
+|---------|-----------|--------|
+| `WHERE` | INNER JOIN | only parents with ≥1 matching child |
+| `WITH` | LEFT OUTER JOIN | all parents; null columns / empty list if no match |
+| `EXPANDING` | LEFT OUTER JOIN | FK column replaced by nested object; object is `null` if FK is null or ref missing |
+| `HAVING` | INNER JOIN | FK column replaced by nested object; only parents with a non-null matched reference returned |
 
 ---
 
@@ -348,30 +434,48 @@ WormScript includes a modular feature system. Enable features with the `FEATURE`
 
 ```wrm
 CREATE PROJECT <name>
-FEATURE SOFT DELETE    -- Soft delete (is_deleted column, marks records as deleted)
--- FEATURE HARD DELETE -- Alternative: permanent deletion (default)
-FEATURE BASE           -- Base functionality (required by others)
-FEATURE AUTH           -- Authentication/Authorization (JWT)
-FEATURE ORGANISATIONS  -- Multi-tenancy support with hierarchical organizations
-FEATURE USERS          -- User management tables
-FEATURE FILEHANDLING   -- File attachment support
-FEATURE GRAPHQL        -- GraphQL API layer
-FEATURE ENTITIES       -- Entity configuration framework
-FEATURE MCP;           -- Model Context Protocol (AI integration)
-FEATURE RPC            -- Remote Procedure Call support
+    CONNECTION POSTGRES '...'
+    FEATURE SWAGGER              -- OpenAPI/Swagger documentation (enabled by default; use NOSWAGGER to disable)
+    FEATURE SOFT DELETE          -- Soft delete (is_deleted column); mutually exclusive with HARD DELETE
+    -- FEATURE HARD DELETE       -- Alternative: permanent deletion
+    FEATURE BASE                 -- Base tracking columns (created_at, updated_at, is_deleted); auto-included by most features
+    FEATURE ORGANISATIONS        -- Multi-tenancy: org hierarchy, scoped queries; auto-includes BASE + AUTH + USERS
+    FEATURE USERS                -- User accounts, profiles, groups, communications; auto-includes BASE
+    FEATURE AUTH                 -- JWT authentication, roles, permissions (RBAC); auto-includes BASE + USERS
+    FEATURE FILEHANDLING         -- File attachment endpoints; auto-includes BASE + USERS + AUTH (add FEATURE ORGANISATIONS for org-scoped files)
+    FEATURE ENTITYCONFIG         -- Key-value metadata on any entity; auto-includes BASE
+    FEATURE GRAPHQL              -- HotChocolate GraphQL API layer
+    FEATURE MULTIAPP             -- Multi-application project layout; auto-includes AUTH + BASE + USERS
+    FEATURE SUBSCRIBERS          -- Event subscriber scaffolding; auto-includes BASE + USERS + AUTH
+    FEATURE MESSAGING            -- Direct messages, conversations, system notifications; auto-includes BASE + USERS + AUTH
+    FEATURE INTEGRATIONS         -- External-system connections and entity mappings; auto-includes BASE
+    FEATURE FORMS                -- User-defined forms, schedules and submissions; auto-includes BASE + USERS + AUTH
+    FEATURE LINKEDIN             -- "Sign In with LinkedIn" (OIDC); server-side token exchange; auto-includes AUTH (+ USERS + BASE)
+    FEATURE CHATBOT              -- In-app AI chatbot; server-side proxy to an MCP/AI service; standalone (composes with AUTH)
+    FEATURE ADDITIONAL           -- Per-entity <Entity>Additional.cs partial controller for hand-written endpoints; never overwritten on rebuild
+    FEATURE REDIS 'localhost:6379'                       -- Redis distributed caching
+    FEATURE RABBITMQ 'amqp://guest:guest@localhost:5672/'; -- RabbitMQ event publishing/notification
 ```
 
-**WARNING:**
-The current implementation of FEATURES will DROP **EVERYTHING in the public schema** and recreate the public schema with nothing in it. **Use with caution on existing databases.**
-
-See [Features.md](Docs/Features.md) for full list and descriptions.
+See [FEATURES.md](FEATURES.md) for full list and descriptions.
 
 **Feature Dependencies:**
 
 Features automatically enable their dependencies. For example:
-- `ORGANISATIONS` requires `BASE`, `AUTH` and `USERS`
-- `AUTH` requires `BASE` and `USERS` (it does *not* pull in `ORGANISATIONS`)
-- `FILEHANDLING` requires `BASE`, `USERS` and `AUTH` — add `ORGANISATIONS` separately for organisation-scoped attachments
+- `ORGANISATIONS` auto-includes `BASE`, `AUTH`, and `USERS` (forces full auth stack)
+- `USERS` auto-includes `BASE`
+- `AUTH` auto-includes `BASE` and `USERS` (does NOT auto-include `ORGANISATIONS`)
+- `FILEHANDLING` auto-includes `BASE`, `USERS` and `AUTH`. It does **not** auto-include `ORGANISATIONS` — declare that alongside it if you want organisation-scoped attachments (org-filtered lookups, per-organisation root folders, and an `organisationId` argument on the attachment service/controller methods)
+- `ENTITYCONFIG` auto-includes `BASE`
+- `MESSAGING` auto-includes `BASE`, `USERS` and `AUTH`
+- `SUBSCRIBERS` auto-includes `BASE`, `USERS`, and `AUTH`
+- `MULTIAPP` auto-includes `AUTH` (and transitively `BASE` + `USERS`)
+- `INTEGRATIONS` auto-includes `BASE`
+- `FORMS` auto-includes `BASE`, `USERS` and `AUTH`
+- `LINKEDIN` auto-includes `AUTH` (and transitively `USERS` + `BASE`)
+- `CHATBOT` is standalone — no auto-includes (composes with `AUTH` for user context)
+
+> ⚠️ **`FEATURE MCP` does not exist.** MCP is enabled via `CREATE MCP SERVICE` / `CREATE MCP CONTROLLERS`; writing `FEATURE MCP` is a syntax error, as is `FEATURE AZURE` / `FEATURE AWS`. `FEATURE RPC` is accepted by the parser but generates nothing on its own — use `CREATE RPC SERVICE` / `CREATE RPC CONTROLLERS`.
 
 ---
 
@@ -400,15 +504,13 @@ MyProject/
 │   │   └── ...
 │   └── MyProjectData.csproj
 │
-├── MyProjectService/              # API Service Layer
+├── MyProjectApi/                  # API Service Layer
 │   ├── Controllers/
 │   │   ├── UserController.cs
 │   │   └── ...
 │   ├── GraphQL/                   # (if GRAPHQL feature enabled)
 │   │   ├── UserQLQuery.cs
 │   │   └── UserQLMutation.cs
-│   ├── MCP/                       # (if MCP feature enabled)
-│   │   └── UserMCPController.cs
 │   ├── Security/                  # (if AUTH feature enabled)
 │   │   ├── AuthController.cs
 │   │   └── JwtTokenService.cs
@@ -416,7 +518,9 @@ MyProject/
 │   ├── Logging/
 │   ├── Program.cs
 │   ├── appsettings.json
-│   └── MyProjectService.csproj
+│   └── MyProjectApi.csproj
+│
+├── MyProjectMCP/                  # MCP server (CREATE MCP SERVICE)
 │
 ├── MyProjectReact/                # Web UI (React)
 │   ├── src/
@@ -444,15 +548,17 @@ MyProject/
 │   │   ├── Dockerfile.api
 │   │   ├── Dockerfile.mcp         # when an MCP project is generated
 │   │   └── Dockerfile.subscriber  # when a RabbitMQ subscriber is generated
-│   ├── publish-docker*.ps1
-│   └── .env
+│   ├── publish-docker*.ps1        # deployment scripts
+│   └── .env                       # compose variables (ports, cert)
 │
-├── Documentation/                 # Markdown guides
+├── .env.myproject                 # Project secrets (JWT key, first admin password) — not in git
+│
+├── Documentation/                 # Markdown guides (Features, Docker-Development, …)
 │
 └── MyProject.sln                  # Solution file
 ```
 
-> Each backend project keeps only a slim `Development/` folder (`make-devcert.ps1`, app `.env.*`, `.gitignore`).
+> Each backend project (`MyProjectApi`, `MyProjectMCP`, …) keeps only a slim `Development/` folder for project-specific bits (`make-devcert.ps1`, app `.env.*`, `.gitignore`).
 
 ---
 
@@ -589,22 +695,29 @@ CREATE TABLE users(
     organization_id INTEGER,                -- '_id' allows for automatic foreign key detection
     nickname VARCHAR(100)
 );
-COMMENT ON COLUMN user.email IS '##';       -- Creates FindByEmail() method in API
-COMMENT ON COLUMN user.username IS '##';    -- Creates FindByUsername() method in API
-COMMENT ON COLUMN user.nickname IS 'HIDE';  -- field is hidden from API and UI
+COMMENT ON COLUMN users.email IS '##';       -- Creates FindByEmail() method in API
+COMMENT ON COLUMN users.username IS '##';    -- Creates FindByUsername() method in API
+COMMENT ON COLUMN users.nickname IS 'HIDE';  -- field is hidden from API and UI
 
 COMMENT ON TABLE users IS 'PAGED';          -- API must use the skip & take parameters for paging
 ```
 
-The `## fieldname` annotation tells WormScript to generate a finder method for that column.
+The `##` annotation tells WormScript to generate a finder method for that column. Only `COMMENT ON` statements are read: a `-- ##` comment in the SQL file does nothing. A column has one comment, so combine keywords in it, with `##` first: `'##, NAME'`.
 
 ### Special Comment Annotations
 
 #### FindBy
-Creation of a lookup/finder method for the field. Add ',PAGED' to indicate the method should return paged results.
+Creation of a lookup/finder method for the field.
+
 ```sql
-COMMENT ON COLUMN table.field IS '##'
+COMMENT ON COLUMN table.field IS '##'           -- FindBy{Field}()
+COMMENT ON COLUMN table.field IS '## PAGED'     -- FindBy{Field}() with skip/take pagination
+COMMENT ON COLUMN table.field IS '##, SORT col ASC'       -- FindByOrdered{Field}() with ORDER BY
+COMMENT ON COLUMN table.field IS '##, TOP 10'             -- FindByLimited{Field}() with LIMIT
+COMMENT ON COLUMN table.field IS '##, SORT col DESC TOP 5' -- FindByOrderedLimited{Field}()
 ```
+
+`SORT <col> [ASC|DESC]` adds an `ORDER BY` clause to the generated query. `TOP n` / `LIMIT n` (synonyms) add a row limit. Tables with any SORT or LIMIT annotation use the raw-SQL repository template automatically.
 
 #### Name
 Marks the field as a "name" field for display purposes.
@@ -632,11 +745,29 @@ Marks the table for paginated API endpoints. Generated controllers and repositor
 COMMENT ON TABLE table IS 'PAGED'
 ```
 
+#### Default sort order
+Sets the default `ORDER BY` for `GetAll` / `GetAllAsync` queries on the table. Column name is snake_case; direction defaults to `ASC`.
+```sql
+COMMENT ON TABLE employees IS 'SORT last_name ASC'
+COMMENT ON TABLE news_articles IS 'SORT published_at DESC'
+```
+
 #### READONLY tables
 Marks a table as read-only. No insert, update, or delete methods are generated.
 ```sql
 COMMENT ON TABLE table IS 'READONLY'
 ```
+
+#### HISTORY tables
+Keeps every version of a row. WRM creates a shadow table `<table>_history` and two triggers that copy the outgoing row into it before an update or delete replaces it, and generates `GET api/<entity>/{id}/history` returning the current record followed by each superseded version, newest first. Nothing is generated *for* the shadow table — it is read only through the parent's history endpoint.
+```sql
+COMMENT ON TABLE contracts IS 'HISTORY'
+```
+It does not change how the table deletes. Under `FEATURE SOFT DELETE` a delete is still an `UPDATE` setting `is_deleted`, and `GetDeleted()`, `Restore()` and the `includeDeleted` parameters still read from the main table as usual — the trigger just records each superseded version along the way. Restore-on-insert also stays enabled: it overwrites a soft-deleted row, so the trigger archives that version first and nothing is lost by reusing the row.
+
+The history endpoint is guarded like `Get`: 404 on an unknown id, and with `FEATURE ORGANISATIONS` a 403 for a record outside the caller's organisation (decided from the live row, so a hard-deleted record's archive is no longer reachable). On a `PAGED` table it takes the same `skip`/`take` as the other list endpoints, the window covering the current row and its archive together; on a `CACHED` table history is served uncached.
+
+Note that `TRUNCATE` bypasses row triggers and archives nothing, and that archive volume is unmanaged — every modification writes a row.
 
 #### Attachment support
 When the `FILEHANDLING` feature is enabled, attachment endpoints are generated for tables that opt in. By default, tables must explicitly include the `ATTACHMENTS` keyword in their table comment. If `FileHandlingByDefault` is enabled in config, all eligible tables get attachments unless they opt out with `NOATTACHMENTS`.
@@ -644,6 +775,41 @@ When the `FILEHANDLING` feature is enabled, attachment endpoints are generated f
 COMMENT ON TABLE documents IS 'PAGED, ATTACHMENTS'    -- opt-in to file attachments
 COMMENT ON TABLE lookups IS 'ENUM, NOATTACHMENTS'      -- explicitly opt-out
 ```
+
+#### Route grouping (`ROUTE=<group>`)
+Controls the URL prefix of the generated controller. By default, controllers are generated at `api/<table>`. Adding `ROUTE=<group>` to the table comment routes that controller under `api/<group>/<table>`, letting you partition the API surface by domain without splitting projects.
+
+```sql
+COMMENT ON TABLE archimate_exchange_files IS 'PAGED, ROUTE=archimate';
+-- generated route: api/archimate/archimateexchangefiles
+
+COMMENT ON TABLE ai_agents IS 'PAGED, ROUTE=ai';
+-- generated route: api/ai/aiagents
+```
+
+The annotation is parsed out of the table comment before other keywords — it can appear in any position alongside `ENUM`, `PAGED`, `TREE`, `FLAT`, etc. Values are case-sensitive and must not contain whitespace, commas, or semicolons.
+
+**Precedence** (highest to lowest):
+1. `ROUTE 'api/<group>'` on the `CREATE API CONTROLLERS` script command (see below) — overrides every table's annotation for that batch
+2. `ROUTE=<group>` in the table comment
+3. Default `api`
+
+#### `CREATE API CONTROLLERS` script overrides
+The `.wrm` script can generate controllers in batches with an explicit route prefix and/or a filtered table list. This is how multi-service layouts are assembled — one `CREATE API CONTROLLERS` per route group, writing into its own project folder.
+
+```wrm
+CREATE API CONTROLLERS ROUTE 'api/archimate' TABLES archimate_exchange_files archimate_element_classifications;
+CREATE API CONTROLLERS ROUTE 'api/ai' TABLES ai_agents ai_skills ai_suggestions;
+CREATE API CONTROLLERS;   -- everything else at default api/<table>
+```
+
+- `ROUTE '<prefix>'` — sets the URL prefix for every controller generated in this batch. Overrides any `ROUTE=` annotation on the included tables.
+- `TABLES t1 t2 ...` — restricts generation to the listed tables. Separate the names with spaces, not commas, and put it last: the list runs to the semicolon. Omit to include all tables.
+
+A common pattern is to pair this with SQL annotations so architecture-as-data drives the default layout, and the build script only overrides when the distribution needs to change.
+
+#### `SERVICE=<suffix>` (reserved)
+Reserved for multi-project scaffolding (Option B). Parsed and stored on the table model but not yet emitted by the generator.
 
 ### Column Naming Conventions
 Columns with certain names are treated specially for UI generation:
@@ -708,21 +874,22 @@ CREATE TABLE posts(
     title VARCHAR(255) NOT NULL,
     content TEXT,
     author_id INTEGER NOT NULL,
-    -- ## author_id
     published_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     is_deleted BOOLEAN NOT NULL DEFAULT FALSE
 );
+COMMENT ON COLUMN posts.author_id IS '##';
 
 DROP TABLE IF EXISTS comments;
 CREATE TABLE comments(
     comment_id INTEGER PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
     post_id INTEGER NOT NULL,
-    -- ## post_id
     content TEXT NOT NULL,
     author_name VARCHAR(255),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    is_deleted BOOLEAN NOT NULL DEFAULT FALSE
 );
+COMMENT ON COLUMN comments.post_id IS '##';
 ```
 
 **3. Configure build (.wrm/BlogApp.wrm):**
@@ -732,14 +899,15 @@ CREATE PROJECT BlogApp
     FEATURE SWAGGER
     FEATURE SOFT DELETE
     FEATURE BASE
-    FEATURE USERS
+    FEATURE USERS;
 
-DATABASE RUN '.wrm/BlogApp.sql'
+DATABASE RUN '.wrm/BlogApp.sql';
 
-CREATE TESTDATA IFEMPTY USECASES 20
-CREATE MODELS
-CREATE API SERVICE
-CREATE COMPONENTS
+CREATE TESTDATA IFEMPTY USECASES 20;
+CREATE MODELS;
+CREATE API SERVICE;
+CREATE API CONTROLLERS;
+CREATE COMPONENTS REACT;
 ```
 
 **4. Build:**
@@ -749,19 +917,19 @@ wrm build
 
 **5. Run API:**
 ```bash
-cd BlogAppService
+cd BlogAppApi
 dotnet run
 ```
 
 Your API is now running with:
-- `GET /api/post` - Get all posts
-- `GET /api/post/paged?page=1&pageSize=10` - Get paged posts
-- `GET /api/post/{id}` - Get post by ID
-- `GET /api/post/author/{authorId}` - Get posts by author
-- `POST /api/post` - Create post
-- `PUT /api/post/{id}` - Update post
-- `DELETE /api/post/{id}` - Soft delete post
-- `GET /api/comment/post/{postId}` - Get comments by post
+- `GET /api/posts` - Get all posts (with `skip` and `take` if the table is `PAGED`)
+- `GET /api/posts/{id}` - Get post by ID
+- `GET /api/posts/findbyauthorid` - Get posts by author
+- `POST /api/posts` - Create post
+- `PUT /api/posts` - Update post
+- `DELETE /api/posts/delete/{id}` - Soft delete post
+- `PUT /api/posts/restore/{id}` - Restore a deleted post
+- `GET /api/comments/findbypostid` - Get comments by post
 
 ---
 
@@ -780,7 +948,7 @@ Flat models join columns from related tables into a single denormalized model.
 | `WHERE` | INNER | only parents with a match |
 | `WITH` | LEFT OUTER | all parents; child columns `null` where unmatched |
 
-`EXPANDING` and `HAVING` are **TREE-only**.
+`EXPANDING` and `HAVING` are **TREE-only** — see [Tree Models](#tree-models) below.
 
 ```wrm
 -- Child holds the FK: star_system_id appears in stars and planets
@@ -791,9 +959,6 @@ CREATE MODEL FLAT UserDetail FROM users WITH organisations;
 
 -- Only star systems that actually have stars (INNER JOIN)
 CREATE MODEL FLAT PopulatedSystems FROM star_systems WHERE stars;
-
--- Use ALL to include every table that references the primary key
-CREATE MODEL FLAT StarSystemFull FROM star_systems WITH ALL;
 ```
 
 ### Tree Models
@@ -801,7 +966,7 @@ CREATE MODEL FLAT StarSystemFull FROM star_systems WITH ALL;
 Tree models create hierarchical structures with nested sub-objects using Dapper multi-mapping. The generated repository uses SQL joins and splits results into parent/child objects.
 
 ```wrm
-CREATE MODEL TREE StarSystemTree FROM star_systems HAVING stars, planets;
+CREATE MODEL TREE StarSystemTree FROM star_systems WITH stars, planets;
 ```
 
 This generates a model where `StarSystemTree` contains nested collections of `Star` and `Planet` objects.
@@ -865,21 +1030,21 @@ For each `CREATE LOOKUP`, WormScript generates:
 ```wrm
 CREATE PROJECT MyApp
     CONNECTION POSTGRES 'Host=localhost;Database=myapp;Username=postgres;Password=postgres'
-    FEATURE BASE
-    FEATURE AUTH
-    FEATURE FILEHANDLING
+    FEATURE ORGANISATIONS        -- attachments get an organisation_id
+    FEATURE FILEHANDLING;
 
-DATABASE RUN '.wrm/MyApp.sql'
+DATABASE RUN '.wrm/MyApp.sql';
 
-CREATE MODELS
+CREATE MODELS;
 
 -- Custom lookups beyond what ## annotations provide
 CREATE LOOKUP ON 'attachments' BY 'attachment_type';                        -- All attachments of a given type
 CREATE LOOKUP ON 'attachments' BY 'storage_type_id&organisation_id';        -- All attachments for an org stored a certain way
 CREATE LOOKUP ON 'entity_attachments' BY 'entity_id&entity_type&organisation_id';  -- All attachments for a specific entity
 
-CREATE API SERVICE
-CREATE COMPONENTS
+CREATE API SERVICE;
+CREATE API CONTROLLERS;
+CREATE COMPONENTS REACT;
 ```
 
 ---
@@ -911,24 +1076,38 @@ Available fragment templates:
 
 ---
 
+## Naming Conventions
+
+WormScript intelligently converts between naming conventions:
+
+| Context | Convention | Example |
+|---------|------------|---------|
+| Database | snake_case | `user_profile` |
+| C# Classes | PascalCase | `UserProfile` |
+| C# Properties | PascalCase | `UserProfile` |
+| JavaScript | camelCase | `userProfile` |
+| UI Labels | Spaced | `User Profile` |
+| Singular Forms | Auto | `users` -> `User` |
+
+---
+
 ## Dependencies
 
 ### Runtime Requirements
-- .NET 8.0 or 9.0 SDK/Runtime
+- .NET 11 SDK
 - Database server (PostgreSQL or MySQL)
 
 ### Generated Project Dependencies
 
 The generated projects include:
-- ASP.NET Core 8.0/9.0
-- Dapper 2.1.66
+- ASP.NET Core (.NET 11)
+- Dapper 2.1.100
 - Npgsql (for PostgreSQL)
 - Serilog (logging)
 - Swashbuckle.AspNetCore + Annotations (Swagger/OpenAPI)
 - Optional: JWT Bearer, Entity Framework Core, HotChocolate (GraphQL)
 
 ---
-
 
 ## License
 
@@ -943,9 +1122,34 @@ Working the wording on an AGPL licence but bascially:
 ## Support
 
 - **Documentation:** Check `.wrm/` folder examples after running `wrm init`
-- **Issues:** Report bugs via the project repository
+- **Issues:** Report them at [Alearian/WrmScript-Skills](https://github.com/Alearian/WrmScript-Skills/issues)
+- **Changelog:** On the [NuGet page](https://www.nuget.org/packages/Wrm)
 - **Database Connection:** Use `wrm test connection` to diagnose connectivity
 - **Debugging:** Use `wrm list` commands to inspect project state
+
+---
+
+## Supported Technologies
+
+### Backend
+- **.NET 11** - Core framework
+- **ASP.NET Core** - Web API
+- **Entity Framework Core** - Schema reading
+- **Dapper** - Generated CRUD operations with multi-mapping
+- **Serilog** - Logging
+
+### Frontend
+- **React** - Modern UI library
+- **React JSX** - Advanced component patterns
+- **CoreUI** - Bootstrap-based admin templates
+
+### Databases
+- **PostgreSQL** (primary, fully supported)
+- **MySQL** (supported)
+
+### Docker
+- **Docker** - Containerization of database + API
+- **Docker Compose** - Multi-container orchestration
 
 ---
 
@@ -953,6 +1157,6 @@ Working the wording on an AGPL licence but bascially:
 
 *Transform your database into a ready-to-start application in minutes.*
 
-**Version:** 3.3.5-WIP (3.3.4 released)
-**Framework:** .NET 9.0
+**Version:** 3.11.1
+**Framework:** .NET 11
 **License:** Furniss Software (c) 2026

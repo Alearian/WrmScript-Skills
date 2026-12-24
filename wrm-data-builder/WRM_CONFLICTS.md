@@ -6,7 +6,7 @@ When a user defines a column whose name matches one of these reserved names, a c
 
 ## Columns from `base.tracking` (via `LIKE base.tracking`)
 
-Active when: any WRM feature except standalone ENUM tables uses `LIKE base.tracking`.
+Active when: the table includes `LIKE base.tracking`. Declaring one of these again in the same table is a PostgreSQL error, not just a naming clash.
 
 | Column | Type | Source |
 |---|---|---|
@@ -15,6 +15,8 @@ Active when: any WRM feature except standalone ENUM tables uses `LIKE base.track
 | `is_deleted` | `BOOLEAN NOT NULL DEFAULT FALSE` | base.tracking (SOFT DELETE only) |
 | `created_by` | `INTEGER` | base.tracking (added by USERS feature) |
 | `updated_by` | `INTEGER` | base.tracking (added by USERS feature) |
+| `organisation_id` | `INTEGER NOT NULL DEFAULT 1` | base.tracking (added by ORGANISATIONS feature) |
+| `application_id` | `INTEGER` | base.tracking (added by MULTIAPP feature) |
 
 ---
 
@@ -24,12 +26,15 @@ Active when: user table includes `LIKE base.address`.
 
 | Column | Type |
 |---|---|
-| `address_line_1` | `VARCHAR` |
-| `address_line_2` | `VARCHAR` |
-| `town_city` | `VARCHAR` |
-| `county` | `VARCHAR` |
-| `postcode` | `VARCHAR` |
-| `country_code` | `VARCHAR` |
+| `house_name_or_number` | text |
+| `street` | text |
+| `town_or_city` | text |
+| `county` | text |
+| `postcode` | text |
+| `country` | text |
+| `what3words` | text |
+| `latitude` | number |
+| `longitude` | number |
 
 ---
 
@@ -39,30 +44,38 @@ Active when: user table includes `LIKE base.gps`.
 
 | Column | Type |
 |---|---|
-| `latitude` | `DOUBLE PRECISION` |
-| `longitude` | `DOUBLE PRECISION` |
-| `altitude` | `DOUBLE PRECISION` |
+| `lat`, `lng`, `alt` | position |
+| `speedNMi`, `heading` | movement |
+| `valid`, `quality`, `HDOP`, `sats` | quality of the reading |
+
+---
+
+## Columns from `base.event` (via `LIKE base.event`)
+
+`event_at`, `event_type_id`, `event_data`, and `organisation_id` with ORGANISATIONS.
+
+BASE also creates the tables `event_classes` and `event_types`, so do not use those names.
 
 ---
 
 ## Columns injected by ORGANISATIONS feature (10-organisations.psql)
 
-Active when: `FEATURE ORGANISATIONS` only — you must declare it explicitly. No other feature auto-includes it (AUTH does not, and FILEHANDLING no longer does as of 2026-07-22). Note the reverse: ORGANISATIONS pulls in AUTH + USERS + BASE.
+Active when: `FEATURE ORGANISATIONS` only — you must declare it explicitly. No other feature auto-includes it (neither AUTH nor FILEHANDLING does). Note the reverse: ORGANISATIONS pulls in AUTH + USERS + BASE.
 
 Reserved table names (do not create user tables with these names):
 - `organisation_types`
 - `organisations`
 
-Reserved FK column name added to standard tables:
+Reserved FK column name, added to `base.tracking` and so to every table that copies it:
 | Column | Notes |
 |---|---|
-| `organisation_id` | Added to most entities to support multi-tenancy |
+| `organisation_id` | Never declare it in a table that has `LIKE base.tracking` |
 
 ---
 
 ## Columns injected by USERS feature (20-users.psql)
 
-Active when: `FEATURE USERS` (or AUTH, FILEHANDLING).
+Active when: `FEATURE USERS`, or any feature that includes it (AUTH, ORGANISATIONS, FILEHANDLING, MESSAGING, FORMS, SUBSCRIBERS, MULTIAPP, LINKEDIN).
 
 Reserved table names:
 - `users`
@@ -89,7 +102,7 @@ Commonly used FK column (not auto-injected but frequently referenced):
 
 ## Columns injected by AUTH feature (30-authorisation.psql)
 
-Active when: `FEATURE AUTH`.
+Active when: `FEATURE AUTH`, or any feature that includes it (ORGANISATIONS, FILEHANDLING, MESSAGING, FORMS, SUBSCRIBERS, MULTIAPP, LINKEDIN).
 
 Reserved table names:
 - `permissions`
@@ -161,18 +174,48 @@ Common FK columns that conflict:
 Active when: `FEATURE FORMS`.
 
 Reserved table names:
+- `form_comment_sources`
 - `form_definitions`
 - `field_definitions`
+- `form_schedules`
+- `form_submissions`
+- `field_values`
 
 ---
 
-## Columns injected by SUBSCRIPTIONS feature (70-subscriptions.psql)
+## Columns injected by MULTIAPP feature (65-multiapp.psql)
 
-Active when: `FEATURE SUBSCRIPTIONS`.
+Active when: `FEATURE MULTIAPP`. Adds `application_id` to `base.tracking`.
+
+Reserved table names:
+- `applications`
+- `user_applications`
+
+---
+
+## Columns injected by SUBSCRIBERS feature (70-subscriptions.psql)
+
+Active when: `FEATURE SUBSCRIBERS`.
 
 Reserved table names:
 - `subscription_tiers`
 - `user_subscriptions`
+
+---
+
+## Tables created by MESSAGING feature (80-messaging.psql)
+
+Active when: `FEATURE MESSAGING`. The tables live in their own `wrm_messaging` schema, but their generated classes share your project's namespace, so avoid these names:
+- `send_states`, `priorities`
+- `messages`, `message_recipients`, `message_group_recipients`
+- `conversations`, `conversation_members`, `conversation_messages`, `conversation_message_states`
+- `notifications`
+
+---
+
+## Tables created by `HISTORY`
+
+A table annotated `HISTORY` gets a second table, `<table>_history`. Do not create one of that name yourself: the build stops if it finds one it did not make.
 
 ---
 

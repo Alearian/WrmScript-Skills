@@ -79,7 +79,7 @@ Apply the rules below automatically. Tell the user which classifications were ap
 | Fixed reference data, ≤ ~20 rows (statuses, types, categories) | `COMMENT ON TABLE ... IS 'ENUM'` |
 | Transactional or user data likely to exceed 10,000 rows | `COMMENT ON TABLE ... IS 'PAGED'` |
 | System-managed, never directly user-edited | `COMMENT ON TABLE ... IS 'READONLY'` |
-| Audit log or event history table | `COMMENT ON TABLE ... IS 'EVENT'` |
+| Audit log or event history table | `COMMENT ON TABLE ... IS 'EVENT, READONLY'` |
 | Should not be exposed in the generated API | `COMMENT ON TABLE ... IS 'HIDE'` |
 | Entity that can have files/documents attached | `COMMENT ON TABLE ... IS 'ATTACHMENTS'` |
 | Explicitly should never have attachments | `COMMENT ON TABLE ... IS 'NOATTACHMENTS'` |
@@ -88,7 +88,8 @@ Apply the rules below automatically. Tell the user which classifications were ap
 A table can have multiple keywords: `COMMENT ON TABLE orders IS 'PAGED, ATTACHMENTS';`
 
 `EVENT` and `HISTORY` are not alternatives and are easy to confuse. `EVENT` is for a table that
-*is* a log — rows are appended, never changed. `HISTORY` is for a table that holds current state
+*is* a log — rows are appended, never changed. On its own it only skips the service layer, so add `READONLY` to
+leave out the write endpoints; your own code or a trigger then adds the rows. `HISTORY` is for a table that holds current state
 you keep editing, where WRM adds a second shadow table behind it and archives each version as it
 is superseded. If the user describes rows they will update, and also wants the old values kept,
 that is `HISTORY`, not `EVENT`. See [WRM_ANNOTATIONS.md](WRM_ANNOTATIONS.md) for what it creates
@@ -112,10 +113,10 @@ WRM automatically generates `FindBy` lookup methods from `##` annotations — do
 
 ### Step 5 — Generate the SQL
 
-Invoke the `data:sql-queries` skill with the following constraints pre-specified. Pass these rules explicitly in your prompt to that skill:
+Write the SQL to these rules. If you use another SQL skill to draft it, pass the rules on:
 
 **Schema rules:**
-- All user-defined tables go in the `public` schema — no schema prefix on table names
+- All user-defined tables go in one schema, normally `public` — no schema prefix on table names
 - `base.*` tables (e.g. `base.tracking`, `base.address`, `base.gps`, `base.event`) may be referenced in `LIKE` clauses but are never created by the user
 - Do NOT write `CREATE SCHEMA` statements
 
@@ -143,23 +144,23 @@ Invoke the `data:sql-queries` skill with the following constraints pre-specified
 - ENUM tables: no LIKE clause, no tracking columns
 
 **FK column conventions:**
-- Include FK column even if it is also provided by a LIKE clause (e.g. `organisation_id` when ORGANISATIONS is active) — the conflict step handles duplicates
+- With `FEATURE ORGANISATIONS`, `LIKE base.tracking` already brings in `organisation_id`. Do not declare it again: PostgreSQL rejects the duplicate column. Without that feature neither the column nor the `organisations` table exists, so leave out every line that names them. If you want the foreign key enforced, add `FOREIGN KEY (organisation_id) REFERENCES organisations(organisation_id)` at the end of the table
 - Add NOT NULL to required FKs, allow NULL for optional relationships
 
 ---
 
 ### Step 6 — Post-Process the SQL
 
-After the SQL is returned from the data skill, apply these checks and fixes in order:
+Then apply these checks and fixes in order:
 
 **6a — Schema compliance**
 Scan every `CREATE TABLE` statement. If any table has a `schema.tablename` prefix where schema is not `base`:
 - Automatically remove the schema prefix, placing the table in `public`
 - Notify the user:
-  > "Table `{schema}.{table}` has been moved to the `public` schema. WRM currently requires all user-defined tables to be in `public` — multi-schema support is not yet implemented. You can request this feature at https://github.com/Alearian/WormScript/issues"
+  > "Table `{schema}.{table}` has been moved to the `public` schema. WRM reads one schema per project: `public`, or the one named by `SCHEMA <name>` in `CREATE PROJECT`. You can request multi-schema support at https://github.com/Alearian/WrmScript-Skills/issues"
 
 **6b — Column order**
-Verify each table's column order: PK → LIKE clauses → FK columns → remaining columns. Re-order if the data skill placed them differently.
+Verify each table's column order: PK → LIKE clauses → FK columns → remaining columns. Re-order if any are out of place.
 
 **6c — PK type**
 Verify every PK is `INTEGER` or `BIGINT GENERATED ALWAYS AS IDENTITY`. Correct any `SERIAL`, `BIGSERIAL`, `UUID`, or bare `INTEGER PRIMARY KEY` found.
@@ -170,9 +171,11 @@ After each `CREATE TABLE` block add the table annotation (if any), then all colu
 ```sql
 COMMENT ON TABLE orders IS 'PAGED, ATTACHMENTS';
 COMMENT ON COLUMN orders.order_ref IS '##';
-COMMENT ON COLUMN orders.organisation_id IS '##&organisation_id';
-COMMENT ON COLUMN orders.order_status_id IS '##';
+COMMENT ON COLUMN orders.organisation_id IS '##';                    -- only with FEATURE ORGANISATIONS
+COMMENT ON COLUMN orders.order_status_id IS '##&organisation_id';    -- scoped to an organisation
 ```
+
+A column holds one comment, so a second `COMMENT ON COLUMN` replaces the first. To combine keywords, put `##` first: `'##, NAME'`.
 
 **6e — Add pre-seeded INSERTs for ENUM tables**
 If a table is ENUM and the user described the valid values, include `INSERT INTO` statements immediately after the COMMENT ON for that table.
@@ -181,7 +184,7 @@ If a table is ENUM and the user described the valid values, include `INSERT INTO
 
 ### Step 7 — Output
 
-Produce two clearly labelled blocks:
+Produce three clearly labelled blocks:
 
 #### Block 1: SQL file(s)
 
@@ -209,7 +212,7 @@ DATABASE RUN '.wrm/<Name>-enums.sql';
 CREATE TESTDATA IFEMPTY TESTCASES 10;
 CREATE MODELS;
 CREATE API CONTROLLERS SERVICE OVERWRITE;
-CREATE COMPONENTS;
+CREATE COMPONENTS REACT;
 ```
 
 #### Block 3: Classification summary
@@ -231,6 +234,7 @@ A short table telling the user what was applied and why:
 3. **PK is always first column, always INTEGER or BIGINT GENERATED ALWAYS AS IDENTITY**
 4. **LIKE clauses are always immediately after PK, before all other columns**
 5. **ENUM tables have no LIKE base.tracking** — they are static data
-6. **All user tables in public schema** — correct silently but always notify the user when a correction is made
-7. **FK columns get `##` comments** — this enables WRM to generate FindBy methods for relationship navigation
-8. **One DATABASE RUN per SQL file** — never combine multiple files into one DATABASE RUN
+6. **All user tables in one schema, normally `public`** — correct it, and always tell the user when you do
+7. **Never redeclare a column that a LIKE clause brings in** — `created_at`, `updated_at`, `is_deleted`, `created_by`, `updated_by`, `organisation_id`, `application_id`
+8. **FK columns get `##` comments** — this enables WRM to generate FindBy methods for relationship navigation
+9. **One DATABASE RUN per SQL file** — never combine multiple files into one DATABASE RUN

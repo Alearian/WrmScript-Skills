@@ -2,7 +2,7 @@
 
 This file documents both the `wrm` CLI subcommands and the `.wrm` script syntax executed by `wrm build`.
 
-**This is the user-facing syntax reference.** For implementation details (how each command is parsed, dispatched, and which writer handles it), see [`wrm-development/COMMANDS.md`](../../wrm-development/COMMANDS.md).
+It matches WRM 3.11.1.
 
 ---
 
@@ -19,9 +19,13 @@ The `wrm` CLI is invoked from a project root containing a `.wrm/` folder. When a
 | `wrm run mcp [<script>]` | Runs the generated MCP service via `dotnet run` |
 | `wrm deploy [<target>]` | Runs `make-devcert.ps1` then `publish-<target>.ps1`. Default target is `docker` |
 | `wrm test connection [<script>]` | Tests the database connection defined by the script |
-| `wrm list <mode>` | Lists `entities\|models\|ports\|templates\|tables\|features\|scripts` |
-| `wrm database` | Shows database connection info from the selected script |
+| `wrm list <mode> [<script>]` | Lists `scripts\|config\|connection\|entities\|models\|ports\|templates\|tables\|features` |
+| `wrm database` | Opens the connection in the selected script and shows its details |
 | `wrm help [<topic>]` | Shows usage help (`init`, `build`, `run`, `deploy`, `test`, `list`) |
+
+> ⚠️ **`run`, `deploy` and most `list` modes change the database.** They read the script first, which creates missing feature tables and executes its `DATABASE RUN` and `DATABASE SEED` files. With `SCHEMA <name> DROP` in the script they **drop that schema**. Only `test connection`, `database`, `list connection` and `list features` are free of this. Remove `DROP` once the reset build is done.
+
+Global options: `-h` help, `-c` connection string, `-d` database engine, `-ns` namespace, `-v` verbose, `-k` wait for a key at the end.
 
 ### `wrm run` rules
 
@@ -50,6 +54,7 @@ Plus, depending on the target:
 | `docker-mcp` | `publish-docker-mcp.ps1` | MCP service container |
 | `docker-cloudflare` | `publish-docker-cloudflare.ps1` | API + Cloudflare tunnel |
 | `docker-prod` | `publish-docker-prod.ps1` | Production Docker config |
+| `docker-single` | `publish-docker-single.ps1` | Web app, API and PostgreSQL in one container. Only generated for some projects: see [SKILL.md](SKILL.md#docker-one-container) |
 | `dotnet` | `publish-dotnet.ps1` | Plain `dotnet publish` self-contained build |
 
 Any custom `publish-<name>.ps1` that you drop into the solution-root `Development/` folder is also dispatchable via `wrm deploy <name>`.
@@ -58,7 +63,7 @@ Any custom `publish-<name>.ps1` that you drop into the solution-root `Developmen
 
 ## .wrm Script Syntax
 
-Complete syntax for all `.wrm` script commands. Commands are case-insensitive. Semicolons terminate command blocks. Comments use `--` or `//` (including inline).
+Complete syntax for all `.wrm` script commands. Write keywords in capitals. End every command with a semicolon. Comments use `--` or `//` (including inline).
 
 ---
 
@@ -84,13 +89,13 @@ CREATE PROJECT <ProjectName>
 |--------|----------|-------------|
 | `FEATURE SWAGGER` | No | Explicitly enable Swagger/OpenAPI documentation (enabled by default) |
 | `FEATURE NOSWAGGER` | No | Disable Swagger documentation |
-| `FEATURE SOFT DELETE` | Yes (one) | Mark records as deleted (is_deleted column) |
-| `FEATURE HARD DELETE` | Yes (one) | Permanently delete records |
+| `FEATURE SOFT DELETE` | No | Mark records as deleted (is_deleted column) |
+| `FEATURE HARD DELETE` | No | Permanently delete records. This is the default; do not write both |
 | `CONNECTION` | Yes | Database connection string (see [Connection Strings](#connection-strings)) |
 | `SCHEMA <name>` | No | Database schema name (Postgres) |
-| `SCHEMA <name> DROP` | No | Drop and recreate the named schema before building — destroys **everything** in it, including your own tables. Use only for a first-run/reset build, never against a database with real data. Without `DROP`, the schema (and anything already in it) is left alone. |
-| `HTTP <port>` | No | HTTP port for the API service |
-| `HTTPS <port>` | No | HTTPS port for the API service |
+| `SCHEMA <name> DROP` | No | Drop and recreate the named schema before building — destroys **everything** in it, including your own tables. Use only for a first-run/reset build, never against a database with real data. It also runs on `wrm run`, `wrm deploy` and most `wrm list` modes, so remove `DROP` straight after the reset build. Without `DROP`, the schema (and anything already in it) is left alone. |
+| `HTTP <port>` | No | HTTP port for the API service (default `5000`) |
+| `HTTPS <port>` | No | HTTPS port for the API service (default `5001`) |
 | `APPID '<id>'` | No | Application identifier |
 | `VERSION '<ver>'` | No | Application version string |
 | `FEATURE <name>` | No | Enable a feature (repeatable, see [FEATURES.md](FEATURES.md)) |
@@ -221,8 +226,8 @@ CREATE MODELS [OVERWRITE] [CLEAR] [FORMAT] [PATH '<path>'];
 Generate composite read-only models that join data from multiple tables.
 
 ```wrm
-CREATE MODEL <FLAT|TREE> <ModelName> FROM <TableName> <WHERE|WITH|EXPANDING|HAVING> <SubTable1>, <SubTable2>, ...;
-CREATE MODEL <FLAT|TREE> <ModelName> FROM <TableName> <WHERE|WITH|EXPANDING|HAVING> ALL;
+CREATE MODEL FLAT <ModelName> FROM <TableName> <WHERE|WITH> <SubTable1>, <SubTable2>, ...;
+CREATE MODEL TREE <ModelName> FROM <TableName> <WHERE|WITH|EXPANDING|HAVING> <SubTable1>, <SubTable2>, ...;
 ```
 
 | Keyword | Meaning |
@@ -230,7 +235,6 @@ CREATE MODEL <FLAT|TREE> <ModelName> FROM <TableName> <WHERE|WITH|EXPANDING|HAVI
 | `FLAT` | Denormalised single-row model joining columns from related tables |
 | `TREE` | Hierarchical model with nested sub-objects (uses Dapper multi-mapping) |
 | `FROM` | The primary/source table |
-| `ALL` | Automatically include every table that references the primary key |
 
 ### Choosing the join keyword
 
@@ -275,10 +279,9 @@ CREATE MODEL TREE StarSystemTree FROM star_systems WITH stars, planets;
 
 -- Tree: submission with its user expanded to a nested object (submissions.user_id -> users, parent holds FK)
 CREATE MODEL TREE SubmissionDetail FROM submissions EXPANDING users;
-
--- Flat: include all related tables automatically
-CREATE MODEL FLAT StarSystemFull FROM star_systems WITH ALL;
 ```
+
+Name every sub-table: `ALL` is not accepted.
 
 **Must appear after `CREATE MODELS`** since table metadata must be loaded first.
 
@@ -289,7 +292,8 @@ CREATE MODEL FLAT StarSystemFull FROM star_systems WITH ALL;
 Generate API controllers and service project structure. **At least one of `SERVICE` or `CONTROLLERS` must be specified** — `CREATE API;` alone is a parse error. Both may appear in the same command.
 
 ```wrm
-CREATE API <SERVICE|CONTROLLERS|SERVICE CONTROLLERS> [OVERWRITE] [CLEAR] [FORMAT] [BUILD] [SWAGGER|NOSWAGGER] [PATH '<path>'];
+CREATE API SERVICE [CONTROLLERS] [OVERWRITE] [CLEAR] [FORMAT] [BUILD] [SWAGGER|NOSWAGGER] [TIMINGS];
+CREATE API CONTROLLERS [OVERWRITE] [CLEAR] [FORMAT] [BUILD] [PATH '<path>'] [ROUTE '<group>'] [TABLES <table1> <table2> ...];
 ```
 
 | Option | Description |
@@ -300,9 +304,12 @@ CREATE API <SERVICE|CONTROLLERS|SERVICE CONTROLLERS> [OVERWRITE] [CLEAR] [FORMAT
 | `CLEAR` | **Behaviour depends on mode — see warning below** |
 | `FORMAT` | Auto-format generated C# code |
 | `BUILD` | Build the service project after generation |
-| `SWAGGER` | Override global setting: enable Swagger for this API |
-| `NOSWAGGER` | Override global setting: disable Swagger for this API |
-| `PATH '<path>'` | Override output path for controllers |
+| `SWAGGER` | `SERVICE` only. Override global setting: enable Swagger for this API |
+| `NOSWAGGER` | `SERVICE` only. Override global setting: disable Swagger for this API |
+| `TIMINGS` | `SERVICE` only. Log how long requests take |
+| `PATH '<path>'` | `CONTROLLERS` only. Override output path for controllers |
+| `ROUTE '<group>'` | `CONTROLLERS` only. Put the controllers under `api/<group>/` |
+| `TABLES <t1> <t2> ...` | `CONTROLLERS` only. Generate only these tables. Separate names with spaces, and put this option last |
 
 **`CLEAR` behaviour by mode:**
 
@@ -331,7 +338,7 @@ CREATE API SERVICE CLEAR;                 -- ⚠️ Delete entire project folder
 Generate a Model Context Protocol (MCP) server project alongside the main API.
 
 ```wrm
-CREATE MCP [CONTROLLERS] [SERVICE] [STDIO] [HTTP=<port>] [HTTPS=<port>] [OVERWRITE] [CLEAR] [FORMAT] [BUILD] [TABLES (<table1>, <table2>, ...)] [PATH '<path>'];
+CREATE MCP [CONTROLLERS] [SERVICE] [STDIO] [HTTP=<port>] [HTTPS=<port>] [OVERWRITE] [CLEAR] [FORMAT] [BUILD] [PATH '<path>'] [TABLES <table1> <table2> ...];
 ```
 
 | Option | Description |
@@ -345,7 +352,7 @@ CREATE MCP [CONTROLLERS] [SERVICE] [STDIO] [HTTP=<port>] [HTTPS=<port>] [OVERWRI
 | `CLEAR` | Remove old MCP files before generating |
 | `FORMAT` | Auto-format generated C# code |
 | `BUILD` | Build the MCP service project after generation |
-| `TABLES (<list>)` | Restrict controller generation to the named tables only |
+| `TABLES <t1> <t2> ...` | Restrict controller generation to the named tables only. Separate names with spaces, no commas or brackets, and put this option last |
 | `PATH '<path>'` | Override output path for controllers |
 
 > **Port conflict guard:** When `SERVICE` is specified without `STDIO`, WRM raises a hard error if the MCP HTTP/HTTPS ports clash with the main API ports. Use `HTTP=` and `HTTPS=` to resolve conflicts explicitly.
@@ -358,14 +365,16 @@ CREATE MCP SERVICE CONTROLLERS OVERWRITE;
 -- stdio transport (Claude Desktop, local AI tools)
 CREATE MCP SERVICE CONTROLLERS STDIO OVERWRITE;
 
--- Custom ports to avoid clash with API on 5000/5001
+-- Ports written out (these are the defaults); change them if the API uses the same ones
 CREATE MCP SERVICE CONTROLLERS HTTP=5010 HTTPS=5011 OVERWRITE;
 
 -- Generate MCP controllers for a subset of tables only
 CREATE MCP CONTROLLERS TABLES (products, orders, customers);
 ```
 
-`CREATE MCP` must appear **after** `CREATE API` in the script.
+`CREATE MCP` must appear **after** `CREATE MODELS` in the script.
+
+**Sign-in.** With `FEATURE AUTH`, the HTTP server needs the API's bearer token (from `POST /api/auth/login`) and checks the same permissions as the API. `STDIO` has no sign-in, because it runs as the local user. An MCP project built before 3.11.1 needs one build with `OVERWRITE` on both `SERVICE` and `CONTROLLERS` to get this.
 
 ---
 
@@ -377,7 +386,7 @@ Generate a JSON-RPC 2.0 service project alongside the main API. Each entity gets
 
 ```wrm
 CREATE RPC <SERVICE|CONTROLLERS|SERVICE CONTROLLERS> [OVERWRITE] [CLEAR] [FORMAT] [BUILD]
-           [HTTP=<port>] [HTTPS=<port>] [TABLES (<table1>, <table2>, ...)] [PATH '<path>'];
+           [HTTP=<port>] [HTTPS=<port>] [PATH '<path>'] [TABLES <table1> <table2> ...];
 ```
 
 | Option | Description |
@@ -390,7 +399,7 @@ CREATE RPC <SERVICE|CONTROLLERS|SERVICE CONTROLLERS> [OVERWRITE] [CLEAR] [FORMAT
 | `BUILD` | Build the RPC project after generation |
 | `HTTP=<port>` | HTTP port for the RPC project. Default `5020`. Must differ from the API HTTP port. |
 | `HTTPS=<port>` | HTTPS port for the RPC project. Default `5021`. Must differ from the API HTTPS port. |
-| `TABLES (<list>)` | Restrict controller generation to the named tables only |
+| `TABLES <t1> <t2> ...` | Restrict controller generation to the named tables only. Separate names with spaces, no commas or brackets, and put this option last |
 | `PATH '<path>'` | Override output path for the RPC project |
 
 > **Port conflict guard:** WRM raises a hard error if the RPC HTTP/HTTPS ports clash with the main API ports. Use `HTTP=` and `HTTPS=` to set different ports.
@@ -443,7 +452,7 @@ CREATE RPC SERVICE CONTROLLERS;
 -- Regenerate controllers only (project already scaffolded)
 CREATE RPC CONTROLLERS CLEAR;
 
--- Custom ports to avoid clash with API (5010/5011) and MCP (5020/5021)
+-- Custom ports (the defaults are API 5000/5001, MCP 5010/5011, RPC 5020/5021)
 CREATE RPC SERVICE HTTP=5030 HTTPS=5031 CLEAR;
 CREATE RPC CONTROLLERS CLEAR;
 
@@ -453,6 +462,8 @@ CREATE RPC CONTROLLERS TABLES (products, orders);
 
 `CREATE RPC` must appear **after** `CREATE MODELS` in the script.
 
+**Sign-in.** With `FEATURE AUTH`, every call needs the API's bearer token. Without one the service answers 401; without the permission it returns JSON-RPC error `-32003`. An RPC project built before 3.11.1 needs one build with `OVERWRITE` on both `SERVICE` and `CONTROLLERS`.
+
 ---
 
 ## CREATE RABBITMQ SERVICE / SUBSCRIBERS
@@ -461,7 +472,7 @@ Generate a standalone hosted-service project that consumes messages published by
 
 ```wrm
 CREATE RABBITMQ SERVICE [OVERWRITE] [BUILD];
-CREATE RABBITMQ SUBSCRIBERS [NOTIFY] [CLEAR] [OVERWRITE] [BUILD] [TABLES <t1>, <t2>, ...];
+CREATE RABBITMQ SUBSCRIBERS [NOTIFY] [CLEAR] [OVERWRITE] [BUILD] [TABLES <t1> <t2> ...];
 ```
 
 | Option | Description |
@@ -472,7 +483,7 @@ CREATE RABBITMQ SUBSCRIBERS [NOTIFY] [CLEAR] [OVERWRITE] [BUILD] [TABLES <t1>, <
 | `CLEAR` | Delete existing subscriber files before generating (`SUBSCRIBERS` only) |
 | `OVERWRITE` | Overwrite existing files without deleting first |
 | `BUILD` | Run `dotnet build` on the subscriber project after generation |
-| `TABLES t1, t2, ...` | Restrict `SUBSCRIBERS` generation to the listed tables (default: all `PUBLISH=RABBITMQ` tables) |
+| `TABLES t1 t2 ...` | Separate names with spaces, and put this option last. Restrict `SUBSCRIBERS` generation to the listed tables (default: all `PUBLISH=RABBITMQ` tables) |
 
 ```wrm
 CREATE RABBITMQ SERVICE;
@@ -542,7 +553,7 @@ CREATE LOOKUP "FindActiveByOrg" ON 'entity_attachments' BY 'availability_policy_
 
 ## CREATE TESTDATA
 
-Generate test/seed data for all tables.
+Generate test rows for your own tables. Feature tables, `ENUM`, `READONLY` and history tables are left alone. PostgreSQL only.
 
 ```wrm
 CREATE TESTDATA [IFEMPTY] TESTCASES <number>;
@@ -551,12 +562,24 @@ CREATE TESTDATA [IFEMPTY] TESTCASES <number>;
 | Option | Description |
 |--------|-------------|
 | `IFEMPTY` | Only insert test data if tables are empty |
-| `TESTCASES <n>` | Number of test rows to generate per table |
+| `TESTCASES <n>` | Number of test rows to generate per table. `USECASES` means the same |
 
 Examples:
 ```wrm
 CREATE TESTDATA TESTCASES 10;           -- Always insert 10 rows per table
 CREATE TESTDATA IFEMPTY TESTCASES 10;   -- Only if tables are empty
+```
+
+Without `IFEMPTY`, every build adds more rows.
+
+---
+
+## CREATE TESTTABLE
+
+Create one table that has a column of every supported data type, to see what WRM generates for each. Put it before `CREATE MODELS`.
+
+```wrm
+CREATE TESTTABLE [<name>];   -- the default name is testfields
 ```
 
 ---
@@ -569,14 +592,14 @@ runs this under the hood, so a freshly-initialised project has a working (empty)
 away, before `CREATE MODELS`/`CREATE API` have even run.
 
 ```wrm
-CREATE WEBSITE <REACT|COREUI|TAILCOMPLETE> [VERSION '<ver>'] [TEMPLATES '<path>'] [PATH '<path>'] [OVERWRITE] [CLEAR];
+CREATE WEBSITE <REACT [JS|JSX|TSX]|COREUI|TAILCOMPLETE|VUE|ANGULAR|USER> [VERSION '<ver>'] [TEMPLATES '<path>'] [PATH '<path>'] [OVERWRITE] [CLEAR];
 ```
 
 | Option | Description |
 |--------|-------------|
-| `REACT` | Scaffold the React app shell (JSX by default; `REACTJS`/`REACTTSX` for JS/TypeScript) |
+| `REACT` | Scaffold the React app shell (JSX by default; write `REACT JS` or `REACT TSX` for JavaScript or TypeScript) |
 | `COREUI` | Scaffold the CoreUI (Bootstrap admin) app shell |
-| `TAILCOMPLETE` | Fetch/scaffold the **TailComplete** feature-complete React/Tailwind admin site from the external NPM package `@furniss/wrm-tailcomplete` (see below) — TailComplete has no per-entity components, so it is *only* ever used here, never under `CREATE COMPONENTS` |
+| `TAILCOMPLETE` | Fetch/scaffold the **TailComplete** feature-complete React/Tailwind admin site from the external NPM package `@furniss/wrm-tailcomplete` (see below). Follow it with `CREATE COMPONENTS TAILCOMPLETE` for the page per table |
 | `VERSION '<ver>'` | Pin the NPM template package version (TailComplete). Omit for `latest` |
 | `TEMPLATES '<path>'` | Path to custom template directory. For `TAILCOMPLETE`, use a **local checkout** of the package instead of downloading from npm |
 | `PATH '<path>'` | Target output path for the web project |
@@ -616,34 +639,33 @@ Generate per-entity frontend web components for all tables — requires the data
 been read (`CREATE MODELS` or earlier), unlike `CREATE WEBSITE`.
 
 ```wrm
-CREATE COMPONENTS <REACT|COREUI|VUE|ANGULAR|USER> [PATH '<path>'] [OVERWRITE] [CLEAR] [CASE <convention>];
+CREATE COMPONENTS <REACT [JS|JSX|TSX]|COREUI|TAILCOMPLETE|VUE|ANGULAR|USER> [TEMPLATES '<path>'] [VERSION '<ver>'] [PATH '<path>'] [OVERWRITE] [CLEAR] [CASE <convention>];
 ```
 
 | Option | Description |
 |--------|-------------|
 | `REACT` | Generate React components |
 | `COREUI` | Generate CoreUI (Bootstrap admin) components |
+| `TAILCOMPLETE` | Generate the TailComplete page, form and menu entry for each table |
 | `VUE` | Generate Vue.js components |
 | `ANGULAR` | Generate Angular components |
 | `USER` | Use custom user-provided templates |
+| `TEMPLATES '<path>'` | Path to a custom template directory |
+| `VERSION '<ver>'` | Pin the npm template package version (TailComplete) |
 | `PATH '<path>'` | Target output path for components |
 | `OVERWRITE` | Replace existing component files |
 | `CLEAR` | Remove old components before generating |
 | `CASE <conv>` | Naming convention: `CAMEL`, `PASCAL`, `KEBAB`, `SNAKE`, `LOWER` |
 
-`CREATE COMPONENTS TAILCOMPLETE` is a **script error** — TailComplete has no per-entity
-components. Use `CREATE WEBSITE TAILCOMPLETE` instead (see above).
-
-The component framework is determined by the project's initialisation (`wrm init MyProject
-react`), or by an earlier `CREATE WEBSITE` in the same script. If a script calls `CREATE
-COMPONENTS` with no prior `CREATE WEBSITE`, the web host folder is scaffolded automatically on
-first use (with a warning suggesting the explicit two-step form) — existing scripts keep working
-unchanged.
+The type is required: `CREATE COMPONENTS;` alone is an error. If the script has no earlier
+`CREATE WEBSITE`, the web project is scaffolded on first use, with a warning that suggests the
+two-command form.
 
 Examples:
 ```wrm
 CREATE COMPONENTS REACT;
 CREATE COMPONENTS COREUI OVERWRITE;
+CREATE COMPONENTS TAILCOMPLETE;
 CREATE COMPONENTS USER TEMPLATES "MyReact/UXTemplates" PATH "MyReact" OVERWRITE;
 ```
 
@@ -686,10 +708,10 @@ CREATE AZURE FUNCTIONS
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `REGISTRY` | Required (Container) | Azure Container Registry URL |
+| `REGISTRY` | None (Container) | Azure Container Registry URL. Needed to deploy, but WRM does not check it |
 | `RUNTIME` | `dotnet-isolated` | Functions runtime |
 | `TRIGGER` | `http` | Functions trigger type |
-| `RESOURCE_GROUP` | Required | Azure Resource Group name |
+| `RESOURCE_GROUP` | None | Azure Resource Group name. Needed to deploy, but WRM does not check it |
 | `LOCATION` | `uksouth` | Azure region |
 | `SUBSCRIPTION` | Optional | Azure Subscription ID |
 | `BICEP` | On | Generate Bicep IaC templates |
@@ -737,59 +759,24 @@ matching `NO_` form to switch it off — `NO_RDS` when you already have a databa
 
 ---
 
-## STAGE
-
-Jump to a specific build stage without re-running earlier stages. Useful for running component generation against a previously built project.
-
-```wrm
-STAGE <stage-name>;
-```
-
-| Stage | Description |
-|-------|-------------|
-| `READY` | Initial state |
-| `DATA` | After database setup |
-| `PROJECT` | After project configuration |
-| `MODELS` | After models created |
-| `API` | After API created |
-
-Also accepted as `SET STAGE <name>`.
-
-Example - generate CoreUI components for an already-built API project:
-```wrm
-CREATE PROJECT RevCamp
-    CONNECTION POSTGRES 'Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=RevCamp'
-    FEATURE SWAGGER
-    FEATURE SOFT DELETE
-    HTTP 5010 HTTPS 5011
-    FEATURE USERS
-    FEATURE ORGANISATIONS
-    FEATURE FILEHANDLING
-    FEATURE AUTH;
-
-SET STAGE API;
-CREATE COMPONENTS COREUI OVERWRITE;
-```
-
----
-
 ## Script Ordering Rules
 
-Commands must appear in this order:
+Commands run in the order you write them. These orders matter:
 
-1. `CREATE PROJECT` (always first)
-2. `DATABASE RUN` (before CREATE MODELS)
-3. `CREATE TESTDATA` (after DATABASE RUN, before or after MODELS)
-4. `CREATE MODELS` (before API, LOOKUP, COMPONENTS, or FLAT/TREE models)
-5. `CREATE MODEL FLAT/TREE` (after CREATE MODELS)
-6. `CREATE LOOKUP` (after CREATE MODELS)
-7. `CREATE API` (after CREATE MODELS)
-8. `CREATE MCP` (after CREATE MODELS, typically after CREATE API)
-9. `CREATE RPC` (after CREATE MODELS, typically after CREATE API)
-10. `CREATE RABBITMQ SERVICE/SUBSCRIBERS` (after CREATE MODELS, requires `FEATURE RABBITMQ`)
-11. `CREATE SERVICE WORKER` (anytime after CREATE PROJECT — no database read required)
-12. `CREATE WEBSITE` (anytime — no database read required; also runs automatically as part of `wrm init <name> react`)
-13. `CREATE COMPONENTS` (after CREATE API or with STAGE)
-14. `CREATE AZURE` (after CREATE MODELS)
+1. `CREATE PROJECT` comes first.
+2. `DATABASE RUN` comes before `CREATE MODELS`, so your tables exist when the schema is read.
+3. `CREATE TESTTABLE` comes before `CREATE MODELS`.
+4. `CREATE MODEL FLAT/TREE` and `CREATE LOOKUP` come after `CREATE MODELS`, and before the `CREATE API` that should include them.
+5. `CREATE MCP`, `CREATE RPC` and `CREATE RABBITMQ` come after `CREATE MODELS`. RabbitMQ also needs `FEATURE RABBITMQ`.
+6. `CREATE WEBSITE` comes before `CREATE COMPONENTS` when you use both.
 
-Or use `STAGE` to skip to a specific point.
+The rest can go anywhere after `CREATE PROJECT`. A command that needs the schema reads it if it is not loaded yet, so to redo one part of a build, write a second script with the same `CREATE PROJECT` block and only that command:
+
+```wrm
+CREATE PROJECT BookingApp
+    CONNECTION POSTGRES 'Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=BookingApp'
+    FEATURE SOFT DELETE
+    FEATURE AUTH;
+
+CREATE COMPONENTS COREUI OVERWRITE;
+```

@@ -2,13 +2,15 @@
 
 Copy-paste templates for WRM-compliant PostgreSQL DDL. All tables go in the `public` schema (no prefix needed — PostgreSQL defaults to `public`).
 
+With `FEATURE ORGANISATIONS`, `LIKE base.tracking` already brings in `organisation_id`. Do not declare it again: PostgreSQL rejects the duplicate column. Without that feature neither the column nor the `organisations` table exists, so leave out every line that names them.
+
 ---
 
 ## Column Order Rule (always enforced)
 
 ```
 1. Primary key          — INTEGER or BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY
-2. LIKE base.*          — one or more LIKE clauses (when BASE is active, not for ENUM/EVENT)
+2. LIKE base.*          — one or more LIKE clauses (when BASE is active, not for ENUM)
 3. Foreign key columns  — *_id columns referencing other tables
 4. All other columns    — descriptive, business data columns
 ```
@@ -23,7 +25,6 @@ Use for: most transactional and entity tables.
 CREATE TABLE {plural_table_names} (
     {singular_table_name}_id    INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     LIKE base.tracking          INCLUDING DEFAULTS INCLUDING CONSTRAINTS,
-    organisation_id             INTEGER NOT NULL REFERENCES organisations(organisation_id),
     -- FK columns
     {fk_column}_id              INTEGER NOT NULL REFERENCES {fk_tables}({fk_column}_id),
     -- Business columns
@@ -32,7 +33,7 @@ CREATE TABLE {plural_table_names} (
 );
 
 COMMENT ON TABLE {plural_table_names} IS '{TABLE_KEYWORD}[, optional description]';
-COMMENT ON COLUMN {plural_table_names}.organisation_id IS '##&organisation_id';
+COMMENT ON COLUMN {plural_table_names}.organisation_id IS '##';   -- only with FEATURE ORGANISATIONS
 COMMENT ON COLUMN {plural_table_names}.{fk_column}_id IS '##';
 COMMENT ON COLUMN {plural_table_names}.{natural_key_column} IS '##';
 COMMENT ON COLUMN {plural_table_names}.{display_name_column} IS 'NAME';
@@ -80,14 +81,13 @@ Use for: orders, transactions, bookings, messages, log entries — anything expe
 CREATE TABLE {plural_table_names} (
     {singular_table_name}_id    INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     LIKE base.tracking          INCLUDING DEFAULTS INCLUDING CONSTRAINTS,
-    organisation_id             INTEGER NOT NULL REFERENCES organisations(organisation_id),
     {fk_column}_id              INTEGER NOT NULL REFERENCES {fk_tables}({fk_column}_id),
     {natural_key}               VARCHAR(100) NOT NULL,
     {column_name}               {DATA_TYPE} NOT NULL
 );
 
 COMMENT ON TABLE {plural_table_names} IS 'PAGED';
-COMMENT ON COLUMN {plural_table_names}.organisation_id IS '##&organisation_id';
+COMMENT ON COLUMN {plural_table_names}.organisation_id IS '##';   -- only with FEATURE ORGANISATIONS
 COMMENT ON COLUMN {plural_table_names}.{fk_column}_id IS '##';
 COMMENT ON COLUMN {plural_table_names}.{natural_key} IS '##';
 ```
@@ -102,13 +102,12 @@ Use for: entities that are high volume AND support file attachments.
 CREATE TABLE {plural_table_names} (
     {singular_table_name}_id    INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     LIKE base.tracking          INCLUDING DEFAULTS INCLUDING CONSTRAINTS,
-    organisation_id             INTEGER NOT NULL REFERENCES organisations(organisation_id),
     {fk_column}_id              INTEGER REFERENCES {fk_tables}({fk_column}_id),
     {column_name}               {DATA_TYPE} NOT NULL
 );
 
 COMMENT ON TABLE {plural_table_names} IS 'PAGED, ATTACHMENTS';
-COMMENT ON COLUMN {plural_table_names}.organisation_id IS '##&organisation_id';
+COMMENT ON COLUMN {plural_table_names}.organisation_id IS '##';   -- only with FEATURE ORGANISATIONS
 COMMENT ON COLUMN {plural_table_names}.{fk_column}_id IS '##';
 ```
 
@@ -116,7 +115,7 @@ COMMENT ON COLUMN {plural_table_names}.{fk_column}_id IS '##';
 
 ## EVENT / Audit Log Table
 
-Use for: append-only audit trails, activity logs, event streams.
+Use for: append-only audit trails, activity logs, event streams. `READONLY` is what removes the write endpoints, so your own code or a trigger adds the rows. Leave out `organisation_id` without `FEATURE ORGANISATIONS`, and `user_id` without `FEATURE USERS`.
 
 ```sql
 CREATE TABLE {plural_table_names} (
@@ -156,24 +155,22 @@ COMMENT ON COLUMN {table_a}_{table_b}.{table_b}_id IS '##';
 
 ---
 
-## Table with Address and GPS
+## Table with Address
 
-Use for: locations, venues, sites, branches.
+Use for: locations, venues, sites, branches. `base.address` already has `latitude` and `longitude`; add `base.gps` only for readings from a GPS device.
 
 ```sql
 CREATE TABLE {plural_table_names} (
     {singular_table_name}_id    INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     LIKE base.tracking          INCLUDING DEFAULTS INCLUDING CONSTRAINTS,
     LIKE base.address           INCLUDING DEFAULTS INCLUDING CONSTRAINTS,
-    LIKE base.gps               INCLUDING DEFAULTS INCLUDING CONSTRAINTS,
-    organisation_id             INTEGER NOT NULL REFERENCES organisations(organisation_id),
     {singular_table_name}_name  VARCHAR(200) NOT NULL,
     {column_name}               {DATA_TYPE}
 );
 
 COMMENT ON TABLE {plural_table_names} IS 'ATTACHMENTS';
-COMMENT ON COLUMN {plural_table_names}.organisation_id IS '##&organisation_id';
-COMMENT ON COLUMN {plural_table_names}.{singular_table_name}_name IS 'NAME, ##';
+COMMENT ON COLUMN {plural_table_names}.organisation_id IS '##';   -- only with FEATURE ORGANISATIONS
+COMMENT ON COLUMN {plural_table_names}.{singular_table_name}_name IS '##, NAME';
 ```
 
 ---
@@ -209,8 +206,8 @@ Apply after each `CREATE TABLE`, in this order:
 COMMENT ON TABLE {table} IS '{KEYWORD1}[, KEYWORD2][, description]';
 
 -- FK columns (always ## or ##&scope)
-COMMENT ON COLUMN {table}.organisation_id IS '##&organisation_id';
-COMMENT ON COLUMN {table}.{fk_name}_id IS '##';
+COMMENT ON COLUMN {table}.organisation_id IS '##';                  -- only with FEATURE ORGANISATIONS
+COMMENT ON COLUMN {table}.{fk_name}_id IS '##';                     -- or '##&organisation_id' to scope it
 
 -- Natural lookup keys
 COMMENT ON COLUMN {table}.{code_or_ref_column} IS '##';
@@ -225,6 +222,8 @@ COMMENT ON COLUMN {table}.{sensitive_column} IS 'HIDE';
 ---
 
 ## Complete Example: Order Management Schema
+
+For a project with `FEATURE ORGANISATIONS` and `FEATURE FILEHANDLING`. It assumes a `products` table created earlier in the same file.
 
 ```sql
 -- ENUM: order statuses
@@ -252,7 +251,6 @@ INSERT INTO order_statuses (status_code, status_name, display_order) VALUES
 CREATE TABLE orders (
     order_id            INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     LIKE base.tracking  INCLUDING DEFAULTS INCLUDING CONSTRAINTS,
-    organisation_id     INTEGER NOT NULL REFERENCES organisations(organisation_id),
     order_status_id     INTEGER NOT NULL REFERENCES order_statuses(order_status_id),
     created_by_user_id  INTEGER REFERENCES users(user_id),
     order_ref           VARCHAR(50) NOT NULL,
@@ -262,11 +260,10 @@ CREATE TABLE orders (
 );
 
 COMMENT ON TABLE orders IS 'PAGED, ATTACHMENTS';
-COMMENT ON COLUMN orders.organisation_id IS '##&organisation_id';
+COMMENT ON COLUMN orders.organisation_id IS '##';   -- only with FEATURE ORGANISATIONS
 COMMENT ON COLUMN orders.order_status_id IS '##';
 COMMENT ON COLUMN orders.created_by_user_id IS '##';
-COMMENT ON COLUMN orders.order_ref IS '##';
-COMMENT ON COLUMN orders.order_ref IS 'NAME';
+COMMENT ON COLUMN orders.order_ref IS '##, NAME';
 
 
 -- Standard: order items
